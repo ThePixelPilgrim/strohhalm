@@ -156,3 +156,39 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
 }
+
+// The design model in design/ is part of the build: a change that leaves the
+// model with a fault, or that moves a file the model points at, fails here
+// rather than at the next person who reads the model. Wired before every
+// build and test on purpose — a check that has to be remembered is skipped.
+val designCheck by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Checks the design model in design/ with sdlint, warnings denied."
+
+    val sdlint = providers.gradleProperty("sdlint")
+        .orElse(providers.environmentVariable("SDLINT"))
+        .orElse("${System.getProperty("user.home")}/Projects/bauaufsicht/target/release/sdlint")
+    val root = rootProject.projectDir
+
+    inputs.dir(File(root, "design"))
+    // The model names source files; a moved or deleted one is a finding.
+    inputs.files(fileTree(File(root, "app/src/main")) { include("**/*.kt") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    val stamp = layout.buildDirectory.file("design-check/passed")
+    outputs.file(stamp)
+
+    workingDir = root
+    doFirst {
+        if (!File(sdlint.get()).canExecute()) {
+            throw GradleException(
+                "The design check needs sdlint at ${sdlint.get()}. Build it in " +
+                    "~/Projects/bauaufsicht (cargo build --release), or point " +
+                    "-Psdlint=… or \$SDLINT at the binary."
+            )
+        }
+        commandLine(sdlint.get(), "check", "design", "--deny-warnings", "--source", ".")
+    }
+    doLast { stamp.get().asFile.apply { parentFile.mkdirs() }.writeText("passed\n") }
+}
+
+tasks.named("preBuild") { dependsOn(designCheck) }
