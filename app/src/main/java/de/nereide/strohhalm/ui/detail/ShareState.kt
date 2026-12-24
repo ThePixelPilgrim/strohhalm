@@ -17,6 +17,17 @@ sealed interface ShareState {
      */
     data class Waiting(val neverSynced: Boolean) : ShareState
 
+    /**
+     * The mirror is spread over [packs] packs that repeat one another's
+     * objects, so the archive would carry them several times. Asked before
+     * packing, because only the user knows whether the smaller file is worth
+     * the wait.
+     */
+    data class CompactOffer(val packs: Int) : ShareState
+
+    /** The user chose to compact first; the share continues when that ends. */
+    data object Compacting : ShareState
+
     data class Packing(val completed: Int, val total: Int) : ShareState
 
     /** Which retry a blocked share is actually asking for. */
@@ -63,11 +74,20 @@ object ShareRules {
      * honest state is "waiting for the sync to finish", with no button —
      * `neverSynced` is then only reached where it can actually help.
      */
-    fun onShareRequested(syncing: Boolean, everSynced: Boolean): ShareState = when {
+    fun onShareRequested(syncing: Boolean, everSynced: Boolean, packs: Int = 1): ShareState = when {
         syncing -> ShareState.Waiting(neverSynced = false)
         !everSynced -> ShareState.Waiting(neverSynced = true)
+        // One pack has nothing to bring together; asking would be noise.
+        packs >= 2 -> ShareState.CompactOffer(packs)
         else -> ShareState.Packing(0, 0)
     }
+
+    /**
+     * The compaction the user chose before sharing has ended. Whatever its
+     * outcome the share goes on: a compaction that failed left the mirror as
+     * it was, and that mirror is still a backup worth handing over.
+     */
+    fun onCompactionEnded(): ShareState = ShareState.Packing(0, 0)
 
     fun onSyncFinished(failed: SyncError?, cancelled: Boolean, everSynced: Boolean): ShareState =
         if (failed == null) {

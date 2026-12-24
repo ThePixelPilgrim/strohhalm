@@ -50,6 +50,35 @@ class ShareStateMachineTest {
     }
 
     @Test
+    fun `sharing a mirror spread over several packs asks about compacting first`() {
+        assertEquals(
+            ShareState.CompactOffer(packs = 4),
+            ShareRules.onShareRequested(syncing = false, everSynced = true, packs = 4),
+        )
+    }
+
+    @Test
+    fun `a mirror in one pack is shared without a question`() {
+        assertEquals(
+            ShareState.Packing(0, 0),
+            ShareRules.onShareRequested(syncing = false, everSynced = true, packs = 1),
+        )
+    }
+
+    @Test
+    fun `a running sync is waited for before any question about compacting`() {
+        assertEquals(
+            ShareState.Waiting(neverSynced = false),
+            ShareRules.onShareRequested(syncing = true, everSynced = true, packs = 4),
+        )
+    }
+
+    @Test
+    fun `the share goes on to packing once the compaction has ended`() {
+        assertEquals(ShareState.Packing(0, 0), ShareRules.onCompactionEnded())
+    }
+
+    @Test
     fun `a sync that fails while waiting offers both ways forward`() {
         val state = ShareRules.onSyncFinished(failed = failure, cancelled = false, everSynced = true)
         val blocked = state as ShareState.Blocked

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import de.nereide.strohhalm.data.Repo
 import de.nereide.strohhalm.data.SyncStatus
 import de.nereide.strohhalm.domain.GitMirror
+import de.nereide.strohhalm.domain.MirrorCompaction
+import de.nereide.strohhalm.domain.CompactionState
 import de.nereide.strohhalm.domain.MirrorAccess
 import de.nereide.strohhalm.domain.RepoRepository
 import de.nereide.strohhalm.domain.SshKeyStore
@@ -48,6 +50,7 @@ class RepoDetailViewModel(
     private val cacheSpace: CacheSpace,
     private val access: MirrorAccess,
     private val keys: SshKeyStore,
+    private val compaction: MirrorCompaction,
 ) : ViewModel() {
 
     val repo: StateFlow<Repo?> = repository.observe(id)
@@ -110,14 +113,64 @@ class RepoDetailViewModel(
     /** See [ShareProgressGate]: cancelling the job does not silence it. */
     private val progressGate = ShareProgressGate()
 
+    /** How many packs the mirror is spread over; 0 until read, or when there is none. */
+    private val _packCount = MutableStateFlow(0)
+    val packCount: StateFlow<Int> = _packCount.asStateFlow()
+
+    /** This repository's compaction, or null: another repository's is not shown here. */
+    val compactionState: StateFlow<CompactionState?> = compaction.state
+        .map { state -> state?.takeIf { it.repoId == id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private suspend fun readPackCount(): Int {
+        val current = repository.observe(id).first() ?: return 0
+        return withContext(Dispatchers.IO) {
+            runCatching { MirrorRepository(File(current.localPath)).packs().size }.getOrDefault(0)
+        }.also { _packCount.value = it }
+    }
+
+    fun compact() {
+        viewModelScope.launch { compaction.launch(id) }
+    }
+
+    fun cancelCompaction() = compaction.cancel()
+
+    fun dismissCompaction() = compaction.dismiss()
+
     fun share() {
+        viewModelScope.launch {
+            val current = repo.value ?: repository.observe(id).first() ?: return@launch
+            val next = ShareRules.onShareRequested(
+                syncing = syncRunner.running.value,
+                everSynced = current.lastSyncAt != null,
+                // Read now rather than taken from the card: the answer decides
+                // whether the user is asked, and a stale count asks wrongly.
+                packs = readPackCount(),
+            )
+            _shareState.value = next
+            if (next is ShareState.Packing) pack(current)
+        }
+    }
+
+    /** The answer "compact first" to [ShareState.CompactOffer]. */
+    fun compactThenShare() {
+        viewModelScope.launch {
+            if (compaction.launch(id)) {
+                // The collector in `init` takes the share up when it ends.
+                _shareState.value = ShareState.Compacting
+            } else {
+                // Something else holds the mirrors; the same wait a plain
+                // share would enter, without pretending to compact.
+                shareAsIs()
+            }
+        }
+    }
+
+    /** The answer "share as is" to [ShareState.CompactOffer]. */
+    fun shareAsIs() {
         val current = repo.value ?: return
-        val next = ShareRules.onShareRequested(
-            syncing = syncRunner.running.value,
-            everSynced = current.lastSyncAt != null,
-        )
-        _shareState.value = next
-        if (next is ShareState.Packing) pack(current)
+        _shareState.value = ShareState.Packing(0, 0)
+        pack(current)
     }
 
     /** Archive the mirror as it stands, after a sync failed. */
@@ -147,6 +200,9 @@ class RepoDetailViewModel(
         // more entry. Without this the card would clear and immediately come
         // back as "Packing…", stuck there for good behind a dead job.
         progressGate.cancel()
+        // A compaction chosen for the sake of this share goes with it. One
+        // started from the card is the user's separate request and stays.
+        if (_shareState.value is ShareState.Compacting) compaction.cancel()
         packJob?.cancel()
         // Deliberately *not* cleared. A cancelled pack holds the mirror lock
         // until its own `finally` has run, and `pack` joins whatever is in here
@@ -268,6 +324,7 @@ class RepoDetailViewModel(
             syncRunner.running.collect { isRunning ->
                 if (wasRunning && !isRunning) {
                     loadRefs()
+                    readPackCount()
                     val pending = _shareState.value
                     if (pending is ShareState.Waiting) {
                         val current = repository.observe(id).first()
@@ -288,6 +345,29 @@ class RepoDetailViewModel(
         }
         viewModelScope.launch {
             _publicKey.value = runCatching { keys.publicKeyLine() }.getOrNull()
+        }
+        viewModelScope.launch { readPackCount() }
+        // A compaction that ends changes the pack count, and, when it was
+        // chosen on the way to a share, lets that share go on.
+        viewModelScope.launch {
+            var wasRunning = compaction.state.value is CompactionState.Running
+            compaction.state.collect { state ->
+                val running = state is CompactionState.Running
+                if (wasRunning && !running) {
+                    readPackCount()
+                    if (_shareState.value is ShareState.Compacting) {
+                        val current = repository.observe(id).first()
+                        if (state == null || current == null) {
+                            // Stopped: the share it was for is off as well.
+                            _shareState.value = ShareState.Idle
+                        } else {
+                            _shareState.value = ShareRules.onCompactionEnded()
+                            pack(current)
+                        }
+                    }
+                }
+                wasRunning = running
+            }
         }
     }
 
@@ -418,6 +498,7 @@ class RepoDetailViewModel(
                     cacheSpace = this.appContainer().cacheSpace,
                     access = this.appContainer().mirrorAccess,
                     keys = this.appContainer().sshKeyStore,
+                    compaction = this.appContainer().mirrorCompaction,
                 )
             }
         }

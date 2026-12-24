@@ -52,6 +52,12 @@ interface RepoRepository {
      */
     suspend fun relocate(newRoot: File, ids: Set<Long>)
 
+    /**
+     * Records a mirror's new size after a compaction. Nothing else changes:
+     * a compaction is not a sync, and the row's last sync stays what it was.
+     */
+    suspend fun updateSize(id: Long, sizeBytes: Long)
+
     /** Rewrites any row still marked SYNCING, after a process died mid-sync. */
     suspend fun resetStaleSyncing(error: SyncError)
 

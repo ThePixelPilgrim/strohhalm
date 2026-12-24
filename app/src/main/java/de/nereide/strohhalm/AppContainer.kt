@@ -13,6 +13,7 @@ import de.nereide.strohhalm.domain.DefaultRepoRepository
 import de.nereide.strohhalm.domain.EncryptedSshKeyStore
 import de.nereide.strohhalm.domain.GitMirror
 import de.nereide.strohhalm.domain.MirrorAccess
+import de.nereide.strohhalm.domain.MirrorCompaction
 import de.nereide.strohhalm.domain.git.ProtocolMirror
 import de.nereide.strohhalm.domain.RepoRepository
 import de.nereide.strohhalm.domain.SshKeyStore
@@ -52,6 +53,7 @@ interface AppContainer {
      * Shared by [syncRunner] and the detail screen's packer. There is exactly
      * one, because it only excludes anything if both sides hold the same lock.
      */
+    val mirrorCompaction: MirrorCompaction
     val mirrorAccess: MirrorAccess
 
     /**
@@ -118,6 +120,15 @@ class DefaultAppContainer(context: Context) : AppContainer {
             foreground = SyncForegroundService.hold(appContext),
             access = mirrorAccess,
             log = syncLog,
+        )
+    }
+
+    override val mirrorCompaction: MirrorCompaction by lazy {
+        MirrorCompaction(
+            repos = repoRepository,
+            access = mirrorAccess,
+            scope = applicationScope,
+            sizeOf = { gitMirror.sizeBytes(it) },
         )
     }
 

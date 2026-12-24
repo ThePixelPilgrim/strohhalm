@@ -3,10 +3,11 @@ language 2
 component ShareFlow
   for    "the user can hand a backup of one repository to another app, and is told what stands in the way"
   at     "app/src/main/java/de/nereide/strohhalm/ui/detail/ShareState.kt", "app/src/main/java/de/nereide/strohhalm/ui/detail/ShareProgressGate.kt", "app/src/main/java/de/nereide/strohhalm/ArchiveFileProvider.kt", "app/src/main/java/de/nereide/strohhalm/ui/detail/RepoDetailViewModel.kt"
-  needs  share_request, run_active, repo_status, archive
-  owns   share_state derives from share_request, run_active, repo_status
+  needs  share_request, compact_request, run_active, repo_status, archive, mirror_packs, compaction_state
+  owns   share_state derives from share_request, compact_request, run_active, repo_status, mirror_packs, compaction_state
   decides share_offered from share_state, archive
   promises "a share requested during a run waits for the run instead of offering a sync that would be refused"
+  promises "a share of a mirror spread over two or more packs first asks whether to compact; it compacts only on the user's answer, and shares the mirror as it is when the compaction fails"
   promises "a progress report of a stopped packing is dropped"
   promises "the archive is served under a name without the ref-state suffix"
   unsaid layout, strings, file provider

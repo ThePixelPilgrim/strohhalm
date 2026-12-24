@@ -337,4 +337,55 @@ class MirrorEndToEndTest {
         // The abandoned handle names a file that no longer exists; discarding it is harmless.
         mirror.discard(abandoned.pending)
     }
+
+    /**
+     * The growth compaction exists for, produced the way a device produces it:
+     * fetches over SSH, each adding a pack. Afterwards the mirror is one pack,
+     * git accepts it, and the next fetch still finds its haves.
+     */
+    @Test
+    fun `a mirror grown by fetches compacts to one pack and keeps syncing`(): Unit = runBlocking {
+        val remote = remoteRepository()
+        val destination = File(temp.root, "grown.git")
+        val url = "ssh://test@127.0.0.1:${server.port}${remote.absolutePath}"
+        val fingerprint = ProtocolMirror(keyPairProvider = { clientKey }).probeHostKey(url).getOrThrow()
+        val mirror = ProtocolMirror(keyPairProvider = { clientKey })
+
+        val work = File(temp.root, "pusher")
+        git("clone", "-q", remote.absolutePath, work.absolutePath, cwd = temp.root)
+        git("config", "user.email", "test@example.invalid", cwd = work)
+        git("config", "user.name", "Test", cwd = work)
+        fun pushCommit(round: Int) {
+            File(work, "file0.txt").appendText("more in round $round\n")
+            git("commit", "-q", "-am", "round $round", cwd = work)
+            git("push", "-q", "origin", "HEAD", cwd = work)
+        }
+
+        assertTrue(mirror.sync(url, destination, fingerprint) is MirrorOutcome.Success)
+        repeat(3) { round ->
+            pushCommit(round)
+            val fetched = mirror.sync(url, destination, fingerprint) as MirrorOutcome.Success
+            assertTrue("round $round received a pack", fetched.bytesReceived > 0)
+        }
+        val repository = MirrorRepository(destination)
+        assertEquals(4, repository.packs().size)
+        val objectsBefore = git("rev-list", "--all", "--objects", cwd = destination).lines().sorted()
+        val refsBefore = repository.localRefs()
+
+        val outcome = PackCompactor().compact(repository, null)
+
+        assertTrue("outcome: $outcome", outcome is CompactionOutcome.Compacted)
+        outcome as CompactionOutcome.Compacted
+        assertTrue("smaller: ${outcome.bytesAfter} < ${outcome.bytesBefore}", outcome.bytesAfter < outcome.bytesBefore)
+        assertEquals(1, repository.packs().size)
+        assertEquals(refsBefore, repository.localRefs())
+        assertTrue(git("fsck", "--strict", cwd = destination).isBlank())
+        assertEquals(objectsBefore, git("rev-list", "--all", "--objects", cwd = destination).lines().sorted())
+
+        pushCommit(99)
+        val after = mirror.sync(url, destination, fingerprint) as MirrorOutcome.Success
+        assertTrue("the fetch after compaction is incremental and received data", after.bytesReceived > 0)
+        assertEquals(2, repository.packs().size)
+        assertTrue(git("fsck", "--strict", cwd = destination).isBlank())
+    }
 }

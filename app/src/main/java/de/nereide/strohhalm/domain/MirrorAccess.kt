@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class MirrorAccess {
 
-    enum class Owner { SYNC, ARCHIVE }
+    enum class Owner { SYNC, ARCHIVE, COMPACT }
 
     private val holder = AtomicReference<Owner?>(null)
 

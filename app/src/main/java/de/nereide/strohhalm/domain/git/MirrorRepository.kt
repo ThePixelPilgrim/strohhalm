@@ -10,8 +10,10 @@ import java.io.IOException
  * `HEAD` file, packs under `objects/pack` — because the whole recovery promise is
  * that a user's own `git` can read the folder with no Strohhalm-specific tooling.
  *
- * Fetches append packs and never repack. For an append-only backup that is the
- * right behaviour: nothing already written is ever rewritten.
+ * Fetches append packs and never repack: nothing already written is rewritten
+ * by a sync. Only a compaction the user asks for replaces packs, and only by a
+ * verified copy — see [adoptCompacted]. This class is the one place the
+ * mirror's refs and its set of packs are changed.
  */
 class MirrorRepository(val gitDir: File) {
 
@@ -132,5 +134,90 @@ class MirrorRepository(val gitDir: File) {
 
     fun setHead(target: String) {
         File(gitDir, "HEAD").writeText("ref: $target\n")
+    }
+
+    /** A pack with its index. A pack file without an index is not part of the mirror. */
+    class PackFiles(val pack: File, val idx: File) {
+        val bytes: Long get() = pack.length() + idx.length()
+    }
+
+    /**
+     * The packs the mirror reads its objects from, largest first. The order
+     * matters to compaction: the pack read first keeps its objects exactly as
+     * they are stored, deltas included.
+     */
+    fun packs(): List<PackFiles> =
+        File(objectsDir(), "pack")
+            .listFiles { file -> file.name.startsWith("pack-") && file.name.endsWith(".pack") }
+            .orEmpty()
+            .mapNotNull { pack ->
+                File(pack.parentFile, pack.nameWithoutExtension + ".idx")
+                    .takeIf { it.isFile }
+                    ?.let { PackFiles(pack, it) }
+            }
+            .sortedWith(compareByDescending<PackFiles> { it.pack.length() }.thenBy { it.pack.name })
+
+    /**
+     * Where a compacted copy is built. Inside `objects` so it is on the same
+     * filesystem as the packs and can be moved in by a rename; git ignores a
+     * directory of this name.
+     */
+    fun stagingDir(): File = File(objectsDir(), "compact")
+
+    /**
+     * Removes what an interrupted compaction left: the staging area, and a
+     * pack that was moved in without its index. Only safe while nothing else
+     * writes the mirror — a sync, too, has a pack without an index for a
+     * moment.
+     */
+    fun clearCompactionLeftovers() {
+        stagingDir().deleteRecursively()
+        File(objectsDir(), "pack")
+            .listFiles { file -> file.name.startsWith("pack-") && file.name.endsWith(".pack") }
+            .orEmpty()
+            .filterNot { File(it.parentFile, it.nameWithoutExtension + ".idx").isFile }
+            .forEach { it.delete() }
+    }
+
+    /**
+     * Puts a verified compacted pack in the place of the packs it was built
+     * from.
+     *
+     * The order is the whole safety argument. The new pack is moved in first
+     * and its index second, because git reads a pack only once its index
+     * exists. From that moment every object is held twice, which is harmless.
+     * Only then are the old packs removed, each index before its pack, so no
+     * index ever names a pack that is gone. Wherever this stops — a full
+     * disk, a dead process — the mirror holds every object it held before.
+     *
+     * Refs are not touched: the objects they name are the same objects.
+     */
+    fun adoptCompacted(staged: PackFiles, replaced: List<PackFiles>) {
+        val packDir = File(objectsDir(), "pack")
+        val pack = File(packDir, staged.pack.name)
+        val idx = File(packDir, staged.idx.name)
+
+        // The copy can come out byte-identical to a pack already there, when
+        // every other pack only repeated it. That pack then stays as it is.
+        val alreadyThere = pack.isFile && idx.isFile
+        if (!alreadyThere) {
+            if (!staged.pack.renameTo(pack)) {
+                throw IOException("could not move the compacted pack into place: $pack")
+            }
+            if (!staged.idx.renameTo(idx)) {
+                pack.delete()
+                throw IOException("could not move the compacted index into place: $idx")
+            }
+        }
+
+        replaced.filterNot { it.pack.name == pack.name }.forEach { old ->
+            old.idx.delete()
+            // Whatever else a previous engine kept beside the pack — a
+            // bitmap, a reverse index — describes a pack that is going away.
+            packDir.listFiles { file -> file.name.startsWith(old.pack.nameWithoutExtension + ".") }
+                .orEmpty()
+                .forEach { it.delete() }
+        }
+        stagingDir().deleteRecursively()
     }
 }

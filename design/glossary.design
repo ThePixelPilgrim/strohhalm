@@ -25,7 +25,7 @@ fact relocation_answer   about setup   "the user's yes or no to using a new back
 fact interval_choice     about setup "the sync interval the user picks, or manual"
 fact notify_choice       about setup "whether the user wants to be told about failed background syncs"
 fact regenerate_request  about identity "the user's request to replace the SSH key"
-fact compact_request     about repo     "the user's request to compact one mirror, and their stop of it"
+fact compact_request     about repo     "the user's request to compact one mirror, from the repository's page or as their answer when a share asks, and their stop of it"
 fact share_request       about backup     "the user's request to share a backup of one repository, and their stop of it"
 
 # ------------------------------------------------------ what the forge says
@@ -103,7 +103,7 @@ fact schedule_health     about schedule "why the background sync is or is not ex
 # ----------------------------------------------------------------- archive
 
 fact ref_fingerprint     about repo     "a digest of a mirror's whole ref list"
-fact share_state         about backup     "where a pending share has got to: waiting for a sync, packing, blocked or ready"
+fact share_state         about backup     "where a pending share has got to: waiting for a sync, asking whether to compact first, compacting, packing, blocked or ready"
 fact archive             about backup     "a zip of one mirror in internal cache, named after the ref state it holds"
 
 # ---------------------------------------------------------------- outcomes

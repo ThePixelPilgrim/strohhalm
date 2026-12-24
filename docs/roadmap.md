@@ -32,26 +32,28 @@ automatic — that brings a grown mirror back to that compact state.
 - **Never during a sync or an archive**: it holds the same app-wide mirror
   lock.
 
-The design model carries this as the component `Compactor` and the fact
-`mirror_packs`, which `MirrorStore` alone owns (`design/engine.design`); the
-places are marked `at unknown` until it is built.
+### Built in v0.8.1
 
-### Open when this is picked up
+`PackCompactor` copies every object once into a single pack, leaving its
+compressed bytes as they are and rewriting only a delta's reference to its
+base; the indexer that indexes downloads then re-derives every id from content.
+`MirrorRepository.adoptCompacted` is the flip. The repository page shows the
+number of packs and offers the action from two packs on, and sharing a backup
+asks first whether to compact.
 
-- **This is the engine's first reader of local objects.** Until now it is
-  built never to read them. Enumerating the objects of several packs and
-  writing them into one is new ground, and its memory behaviour on the largest
-  mirror has to be bounded the way the indexer's is.
-- **How much comes from duplicates.** The engine declines thin packs and
-  offers only ref tips as haves, so every fetch pack is self-contained and
-  repeats objects the mirror already holds. If that is where the growth comes
-  from, keeping each object once already gives most of the gain, without
-  walking history to drop unreachable objects. This is a guess from the code,
-  not a measurement; counting duplicate ids across the packs of a grown mirror
-  would settle it.
-- **Deltas.** An offset delta names its base by position within its own pack,
-  so entries cannot be copied across packs unchanged.
-- **What the user is shown first**: the number of packs and the current size,
-  so the action is offered when it would help.
-- **How the flip is made atomic** on the filesystems a backup folder can sit
-  on, including a removable card.
+Decided while building:
+
+- **Unreachable objects are kept.** Dropping them means parsing commits and
+  trees; the engine still interprets no object.
+- **Deltas are not recomputed.** The result is as well compressed as the packs
+  it came from, minus the repetition. A fresh mirror from the server can still
+  be smaller.
+
+### Still open
+
+- **How much it saves on a real grown mirror** — not measured on a device.
+- **A foreground hold.** A compaction the system stops in the background loses
+  nothing but does not finish.
+- **Recomputing deltas, and dropping unreachable objects**, if the measurement
+  says the remaining gap to a fresh mirror is worth it.
+

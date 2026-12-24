@@ -57,6 +57,13 @@ These hold for every task. Violating one is a defect even if tests pass.
   fails, say so with the output.
 - **Commit per task**, conventional-commit style: `feat(domain):`, `test(data):`,
   `docs:`, `fix(ui):`.
+- **The design model is checked on every build.** `:app:designCheck` runs
+  `sdlint check design --deny-warnings --source .` before `preBuild`, so a compile, a
+  test run or a release with a faulty model fails. A change that adds a component,
+  moves a responsibility or changes what the user is shown updates `design/*.design`
+  **in the same commit**, before the code where the change is a design decision. Never
+  silence the check; fix the model or the code. The binary is found at
+  `~/Projects/bauaufsicht/target/release/sdlint`, or via `-Psdlint=…` / `$SDLINT`.
 - **Prefer JVM unit tests** (`app/src/test`). Use instrumented tests
   (`app/src/androidTest`) only where the Android Keystore, Room, or the framework is
   genuinely required.
@@ -180,6 +187,18 @@ Released so far: `v0.1.0` (pipeline test), `v0.1.1` (onboarding, key generation,
 through `v0.1.9` (mirror engine, SSH transport, host-key pinning, live progress, foreground
 service, cancellable syncs), and `v0.2.0` (the hash-agnostic mirror engine).
 
+**A mirror can be compacted on the device as of `v0.8.1`.** Every fetch adds a
+self-contained pack that repeats objects the mirror already holds (no thin packs, ref
+tips only as haves). `PackCompactor` copies each object once, compressed bytes
+untouched, into one pack in `objects/compact/`, rewriting only how a delta names its
+base; `KotlinPackIndexer.index` then re-derives every id from content, and the copy is
+adopted only if every old id is in it and every ref names one. `MirrorRepository
+.adoptCompacted` moves the new pack in before any old one is removed, so every crash
+point leaves a complete mirror. No connection is opened; unreachable objects are kept.
+`MirrorCompaction` runs it on the application scope under `MirrorAccess.Owner.COMPACT`.
+The detail screen shows the pack count and offers it from two packs on, and Share asks
+first whether to compact.
+
 **Downloading and indexing overlap as of `v0.8.0`.** `SyncRunner` runs two lanes
 joined by a queue: while one repository's pack is being indexed, the next one
 downloads — never more than one of each. `GitMirror` is split into `download`
@@ -277,6 +296,15 @@ Do not re-litigate these; they were confirmed on device, not just by unit tests.
      disk-backed (a temp `.pack` read back through two `RandomAccessFile` passes) precisely
      so this cannot blow the heap, and this is the benchmark that proves it.
   4. Cancelling a running sync stops it, including via the notification's Stop action.
+- **Compaction, shipped in `v0.8.1`.** `PackCompactorTest` and `MirrorEndToEndTest` have
+  real `git fsck --strict`, `verify-pack` and `git clone` accept compacted SHA-1 and
+  SHA-256 mirrors, including one grown by real fetches that then fetches again. Never
+  seen on a device: how long and how much memory the 1.9 GB mirror takes (the id tables
+  are flat arrays, about 40 bytes per distinct object for SHA-256), how much it actually
+  saves there, whether the renames behave on the backup folder's filesystem, and the UI.
+  Compaction raises no foreground service, so the system may stop it in the background —
+  harmless, but it then has not happened. `MirrorCompaction`'s stop and the share
+  question's view-model path have no test of their own.
 - **The two-lane pipeline of `v0.8.0`.** Unit-tested with a staged fake engine
   (`SyncPipelineTest`) and against a local SSH server (`MirrorEndToEndTest`: refs
   appear only after indexing, real `git fsck --strict` accepts the result). Never seen

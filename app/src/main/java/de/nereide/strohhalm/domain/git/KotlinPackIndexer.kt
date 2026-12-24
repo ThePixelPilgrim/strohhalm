@@ -357,10 +357,10 @@ class KotlinPackIndexer : PackIndexer {
         const val CACHE_LIMIT = 256
         const val PROGRESS_EVERY = 256
 
-        /** Task label for the download; the running MiB total is appended. */
         /** Also how a leftover of an interrupted attempt is recognised. */
         const val INCOMING_PREFIX = "incoming-"
 
+        /** Task label for the download; the running MiB total is appended. */
         const val RECEIVING = "Receiving the pack"
     }
 }

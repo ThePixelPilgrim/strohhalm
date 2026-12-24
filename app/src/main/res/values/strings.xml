@@ -196,5 +196,16 @@
     <string name="share_anyway">Share anyway</string>
     <string name="share_anyway_dated">Share the copy from %1$s</string>
     <string name="share_unencrypted_warning">The archive is not encrypted. Anyone you send it to can read the whole repository.</string>
+    <string name="share_compact_title">Compact before sharing?</string>
+    <string name="share_compact_body">This backup is stored in %1$d packs that repeat one another\'s objects, so the shared file would carry them several times. Compacting first makes it smaller. It can take a few minutes, happens on this device only, and contacts no server.</string>
+    <string name="share_compact_confirm">Compact first</string>
+    <string name="share_compact_skip">Share as is</string>
+    <string name="share_compacting">Compacting before sharing…</string>
+    <string name="detail_packs">Packs</string>
+    <string name="compact_body">Each sync that received data added a pack, and they repeat one another\'s objects. Compacting brings them together into one — on this device, without contacting the server. The mirror is replaced only once the copy is complete and checked.</string>
+    <string name="compact_action">Compact</string>
+    <string name="compact_done">Compacted: %1$s before, %2$s now.</string>
+    <string name="compact_already">Already compact.</string>
+    <string name="compact_dismiss">OK</string>
     <string name="share_chooser_title">Share backup</string>
 </resources>

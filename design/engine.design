@@ -36,21 +36,22 @@ component MirrorStore
   promises "refs are written for a repository only when its ref list is confirmed against objects already held, or after the pack that brings the missing ones is indexed"
   promises "nothing is ever written to a remote"
   promises "a compacted copy takes the place of the mirror's packs in one step, and only a copy that was verified; the packs it replaces are removed after the step, never before"
-    at unknown "compaction is on the roadmap and not built; see docs/roadmap.md"
-  promises "if the process dies around the step, the mirror is found afterwards with either the old packs or the new one, complete, and what is left over of the other is removed"
-    at unknown "compaction is on the roadmap and not built; see docs/roadmap.md"
+  promises "if the process dies around the step, the mirror is found afterwards holding every object it held before, in the old packs, the new one or both; what is left over is removed by the next compaction"
   unsaid file layout, packed refs, pruning of deleted refs, how the step is made atomic
 
 component Compactor
   for    "a mirror grown by many fetches is brought back to one pack on the device, without asking the server for anything"
-  at     unknown "on the roadmap and not built; see docs/roadmap.md"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/git/PackCompactor.kt", "app/src/main/java/de/nereide/strohhalm/domain/git/PackIndexReader.kt", "app/src/main/java/de/nereide/strohhalm/domain/MirrorCompaction.kt"
   needs  compact_request, mirror_packs, mirror_refs, repo_row, free_space, run_active
   owns   compacted_copy   derives from compact_request, mirror_packs, repo_row, free_space
   owns   compaction_state derives from compact_request, compacted_copy, mirror_packs, mirror_refs, free_space, run_active
   promises "compaction opens no connection: it reads the mirror's own packs and nothing else"
   promises "the copy is built beside the mirror and the mirror is not touched while it is built"
+  promises "every object is copied once with its compressed bytes untouched, and the copy is indexed by the indexer a download uses, which derives every id from content"
   promises "a copy is handed over only after every object the mirror's packs held is found in it, and every ref of the mirror resolves in it"
+  promises "objects no ref reaches are kept: compaction removes repetition, it does not decide what is garbage"
+  promises "a compaction does not hold the device awake or raise a notification; one the system stops in the background leaves the mirror as it was"
   promises "the space for the copy is checked before it is built, and a failed, stopped or refused compaction leaves the mirror as it was and no copy behind"
   promises "a compaction runs only while it holds the app-wide mirror lock, so never during a run or an archive"
   promises "compaction starts only when the user asks for it"
-  unsaid whether unreachable objects are dropped, delta handling, how objects are enumerated, memory bounds
+  unsaid delta handling, the order packs are read in, memory bounds

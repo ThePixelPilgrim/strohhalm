@@ -115,6 +115,11 @@ class DefaultRepoRepository(
         }
     }
 
+    override suspend fun updateSize(id: Long, sizeBytes: Long) {
+        val repo = dao.byId(id) ?: return
+        dao.update(repo.copy(sizeBytes = sizeBytes))
+    }
+
     override suspend fun resetStaleSyncing(error: SyncError) {
         dao.all()
             .filter { it.lastStatus == SyncStatus.SYNCING }

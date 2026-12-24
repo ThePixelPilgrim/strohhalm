@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.nereide.strohhalm.domain.CompactionState
+import de.nereide.strohhalm.domain.git.CompactionOutcome
 import de.nereide.strohhalm.R
 import de.nereide.strohhalm.ui.common.relative
 import de.nereide.strohhalm.domain.SyncErrorCode
@@ -75,6 +77,8 @@ fun RepoDetailScreen(
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val pendingHostKey by viewModel.pendingHostKey.collectAsStateWithLifecycle()
     val shareState by viewModel.shareState.collectAsStateWithLifecycle()
+    val packCount by viewModel.packCount.collectAsStateWithLifecycle()
+    val compactionState by viewModel.compactionState.collectAsStateWithLifecycle()
     val verifying by viewModel.verifying.collectAsStateWithLifecycle()
     val probeError by viewModel.probeError.collectAsStateWithLifecycle()
     val publicKey by viewModel.publicKey.collectAsStateWithLifecycle()
@@ -233,6 +237,32 @@ fun RepoDetailScreen(
                     onDismiss = viewModel::cancelShare,
                 )
 
+                // Asked rather than done: compacting can take minutes, and
+                // only the user knows whether a smaller file is worth them.
+                is ShareState.CompactOffer -> AlertDialog(
+                    onDismissRequest = viewModel::cancelShare,
+                    title = { Text(stringResource(R.string.share_compact_title)) },
+                    text = { Text(stringResource(R.string.share_compact_body, state.packs)) },
+                    confirmButton = {
+                        TextButton(onClick = viewModel::compactThenShare) {
+                            Text(stringResource(R.string.share_compact_confirm))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::shareAsIs) {
+                            Text(stringResource(R.string.share_compact_skip))
+                        }
+                    },
+                )
+
+                // Its progress is on the compaction card below; this card says
+                // why it is running and is where the share is called off.
+                is ShareState.Compacting -> ShareNotice(
+                    text = stringResource(R.string.share_compacting),
+                    primary = stringResource(R.string.share_stop) to viewModel::cancelShare,
+                    onDismiss = viewModel::cancelShare,
+                )
+
                 is ShareState.Blocked -> ShareBlocked(
                     state = state,
                     lastSyncAt = repo?.lastSyncAt,
@@ -300,6 +330,14 @@ fun RepoDetailScreen(
             Field(
                 stringResource(R.string.detail_size),
                 Formatter.formatShortFileSize(context, current.sizeBytes)
+            )
+            CompactionSection(
+                packs = packCount,
+                state = compactionState,
+                enabled = !syncing && shareState is ShareState.Idle,
+                onCompact = viewModel::compact,
+                onStop = viewModel::cancelCompaction,
+                onDismiss = viewModel::dismissCompaction,
             )
             Field(
                 stringResource(R.string.detail_last_sync),
@@ -480,6 +518,90 @@ private fun Field(
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = FontFamily.Monospace
             )
+        }
+    }
+}
+
+/**
+ * How many packs the mirror is spread over, and the way to bring them together.
+ *
+ * The button appears only from two packs on: one pack has nothing to compact,
+ * and a control that can do nothing teaches the user to ignore it.
+ */
+@Composable
+private fun CompactionSection(
+    packs: Int,
+    state: CompactionState?,
+    enabled: Boolean,
+    onCompact: () -> Unit,
+    onStop: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    if (packs == 0 && state == null) return
+
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(stringResource(R.string.detail_packs), style = MaterialTheme.typography.labelMedium)
+        Text(packs.toString(), style = MaterialTheme.typography.bodyMedium)
+
+        when (state) {
+            null -> if (packs >= 2) {
+                Text(
+                    stringResource(R.string.compact_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                TextButton(onClick = onCompact, enabled = enabled) {
+                    Text(stringResource(R.string.compact_action))
+                }
+            }
+
+            is CompactionState.Running -> {
+                Text(
+                    text = if (state.total > 0) {
+                        stringResource(R.string.progress_of, state.task, state.completed, state.total)
+                    } else {
+                        stringResource(R.string.progress_indeterminate, state.task)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (state.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { state.completed.toFloat() / state.total },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
+                }
+                TextButton(onClick = onStop) { Text(stringResource(R.string.share_stop)) }
+            }
+
+            is CompactionState.Finished -> {
+                val text = when (val outcome = state.outcome) {
+                    is CompactionOutcome.Compacted -> stringResource(
+                        R.string.compact_done,
+                        Formatter.formatShortFileSize(context, outcome.bytesBefore),
+                        Formatter.formatShortFileSize(context, outcome.bytesAfter),
+                    )
+
+                    CompactionOutcome.AlreadyCompact -> stringResource(R.string.compact_already)
+
+                    is CompactionOutcome.Failure -> listOfNotNull(
+                        syncErrorText(outcome.error.code.name),
+                        outcome.error.detail,
+                    ).joinToString("\n")
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state.outcome is CompactionOutcome.Failure) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.compact_dismiss)) }
+            }
         }
     }
 }
