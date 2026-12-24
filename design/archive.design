@@ -14,9 +14,9 @@ component ShareFlow
 component Archiver
   for    "a backup handed out holds exactly the ref state it is named after"
   at     "app/src/main/java/de/nereide/strohhalm/domain/archive/MirrorArchiver.kt", "app/src/main/java/de/nereide/strohhalm/domain/archive/ArchiveStore.kt", "app/src/main/java/de/nereide/strohhalm/domain/archive/ArchiveSpace.kt", "app/src/main/java/de/nereide/strohhalm/domain/archive/RefFingerprint.kt", "app/src/main/java/de/nereide/strohhalm/ArchiveMaintenance.kt"
-  needs  share_state, repo_row, mirror_refs, pack_index, cache_allowance, run_active, memory_pressure
+  needs  share_state, repo_row, mirror_refs, mirror_packs, cache_allowance, run_active, memory_pressure
   owns   ref_fingerprint derives from mirror_refs
-  owns   archive         derives from share_state, repo_row, mirror_refs, pack_index, ref_fingerprint, cache_allowance
+  owns   archive         derives from share_state, repo_row, mirror_refs, mirror_packs, ref_fingerprint, cache_allowance
                          on run_active, memory_pressure
   promises "an archive is built only while it holds the app-wide mirror lock, so never during a run"
   promises "the space an archive needs is reserved before it is built"

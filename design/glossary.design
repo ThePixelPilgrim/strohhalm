@@ -25,6 +25,7 @@ fact relocation_answer   about setup   "the user's yes or no to using a new back
 fact interval_choice     about setup "the sync interval the user picks, or manual"
 fact notify_choice       about setup "whether the user wants to be told about failed background syncs"
 fact regenerate_request  about identity "the user's request to replace the SSH key"
+fact compact_request     about repo     "the user's request to compact one mirror, and their stop of it"
 fact share_request       about backup     "the user's request to share a backup of one repository, and their stop of it"
 
 # ------------------------------------------------------ what the forge says
@@ -76,7 +77,10 @@ fact pending_index       about repo     "what a finished download hands on: the 
 fact refs_confirmed      about repo     "the remote's ref list when the mirror already holds every object it names, so the refs can be written without a pack"
 fact download_result     about repo     "how a download ended without anything to index: up to date, empty remote, or failed"
 fact download_progress   about repo     "the stage and counts of the download in flight"
-fact pack_index          about repo     "the final pack and its index in the mirror"
+fact pack_index          about repo     "one newly indexed pack with its index, as the index stage leaves it"
+fact mirror_packs        about repo     "the packs the mirror reads its objects from"
+fact compacted_copy      about repo     "a second copy of every object of a mirror in a single pack with its index, built beside the mirror from its own packs"
+fact compaction_state    about repo     "where a compaction has got to: reading, writing, verifying, swapped in, or refused with its reason"
 fact index_result        about repo     "how an indexing ended: success with sizes and counts, or failure"
 fact index_progress      about repo     "the stage and counts of the indexing in flight"
 fact mirror_refs         about repo     "the refs stored in the mirror"
@@ -111,6 +115,7 @@ outcome public_key_shown     about identity shown_to user "the public key is sho
 outcome fingerprint_asked    about server     shown_to user "the server's fingerprint is shown for the user to accept, with the key setup help when the server refused the key"
 outcome row_phase_shown      about repo     shown_to user "the repository row shows downloading, waiting to be indexed, or indexing"
 outcome row_result_shown     about repo     shown_to user "the repository is listed with the result of its last attempt"
+outcome compaction_shown     about repo     shown_to user "the repository shows its number of packs and size, offers to compact, and shows how a compaction is going and what it saved"
 outcome activity_shown       about attempt     shown_to user "the activity screen lists the attempt"
 outcome notification_shown   about run      shown_to user "the sync notification summarises the run, and is gone when the run is"
 outcome failure_notified     about cycle      shown_to user "a notification says that a background sync could not run or that repositories failed"

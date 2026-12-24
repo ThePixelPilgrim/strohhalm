@@ -11,6 +11,7 @@ actor user "the person whose repositories are mirrored"
   owns notify_choice
   owns regenerate_request
   owns share_request
+  owns compact_request
 
 actor forge @system "the git host a repository is mirrored from, reached over SSH"
   needs public_key_line
