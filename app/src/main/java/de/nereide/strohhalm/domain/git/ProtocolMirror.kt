@@ -86,7 +86,7 @@ class ProtocolMirror(
         while (nearest != null && !nearest.isDirectory) nearest = nearest.parentFile
 
         return SyncError(
-            SyncErrorCode.PERMISSION_LOST,
+            SyncErrorCode.STORAGE_UNREACHABLE,
             "the backup folder $parent is not reachable. The nearest folder that " +
                 "does exist is ${nearest?.path ?: "none"}. If the backup is on a " +
                 "removable card, check that the card is inserted and mounted.",

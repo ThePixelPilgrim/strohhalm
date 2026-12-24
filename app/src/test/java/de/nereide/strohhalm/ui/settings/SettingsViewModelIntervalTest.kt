@@ -2,7 +2,9 @@ package de.nereide.strohhalm.ui.settings
 
 import de.nereide.strohhalm.data.SettingsRepository
 import de.nereide.strohhalm.data.SyncInterval
+import de.nereide.strohhalm.domain.DefaultRepoRepository
 import de.nereide.strohhalm.domain.FakeDataStore
+import de.nereide.strohhalm.domain.FakeRepoDao
 import de.nereide.strohhalm.domain.SshKeyStore
 import de.nereide.strohhalm.work.ScheduleHealth
 import de.nereide.strohhalm.work.ScheduleHealthSource
@@ -19,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 import java.security.KeyPair
 
 /**
@@ -48,6 +51,8 @@ class SettingsViewModelIntervalTest {
         override fun refresh() { refreshes++ }
     }
 
+    private val repos = DefaultRepoRepository(FakeRepoDao(), storageRoot = { File("/unused") })
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -57,7 +62,7 @@ class SettingsViewModelIntervalTest {
     @Test
     fun `the ui state carries the stored interval`() = runTest(dispatcher) {
         settings.setSyncInterval(SyncInterval.H6)
-        val viewModel = SettingsViewModel(settings, keyStore, health)
+        val viewModel = SettingsViewModel(settings, keyStore, health, repos)
 
         val state = viewModel.uiState.first { it.syncInterval == SyncInterval.H6 }
 
@@ -66,7 +71,7 @@ class SettingsViewModelIntervalTest {
 
     @Test
     fun `choosing an interval persists it`() = runTest(dispatcher) {
-        val viewModel = SettingsViewModel(settings, keyStore, health)
+        val viewModel = SettingsViewModel(settings, keyStore, health, repos)
 
         viewModel.setSyncInterval(SyncInterval.MANUAL)
         dispatcher.scheduler.advanceUntilIdle()
@@ -76,7 +81,7 @@ class SettingsViewModelIntervalTest {
 
     @Test
     fun `the schedule health is whatever the source reports`() = runTest(dispatcher) {
-        val viewModel = SettingsViewModel(settings, keyStore, health)
+        val viewModel = SettingsViewModel(settings, keyStore, health, repos)
 
         val shown = viewModel.scheduleHealth.first { it != null }
 
@@ -85,7 +90,7 @@ class SettingsViewModelIntervalTest {
 
     @Test
     fun `refreshing asks the source to re-read`() = runTest(dispatcher) {
-        val viewModel = SettingsViewModel(settings, keyStore, health)
+        val viewModel = SettingsViewModel(settings, keyStore, health, repos)
 
         viewModel.refreshHealth()
 

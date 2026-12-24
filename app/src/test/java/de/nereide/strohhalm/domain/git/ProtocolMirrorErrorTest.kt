@@ -44,7 +44,7 @@ class ProtocolMirrorErrorTest {
             )
 
             val failure = outcome as MirrorOutcome.Failure
-            assertEquals(SyncErrorCode.PERMISSION_LOST, failure.error.code)
+            assertEquals(SyncErrorCode.STORAGE_UNREACHABLE, failure.error.code)
             assertTrue(
                 "expected the unusable directory in the detail, got: ${failure.error.detail}",
                 failure.error.detail!!.contains(blocked.path),
@@ -69,7 +69,7 @@ class ProtocolMirrorErrorTest {
         val outcome = mirror.sync("ssh://git@example.org/o/r.git", destination, null, null)
 
         val failure = outcome as MirrorOutcome.Failure
-        assertEquals(SyncErrorCode.PERMISSION_LOST, failure.error.code)
+        assertEquals(SyncErrorCode.STORAGE_UNREACHABLE, failure.error.code)
         assertTrue(
             "expected the nearest surviving folder, got: ${failure.error.detail}",
             failure.error.detail!!.contains(root.path),

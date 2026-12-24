@@ -26,6 +26,7 @@ fun SyncErrorCode.messageRes(): Int = when (this) {
     SyncErrorCode.NO_NETWORK -> R.string.error_no_network
     SyncErrorCode.LOW_STORAGE -> R.string.error_low_storage
     SyncErrorCode.PERMISSION_LOST -> R.string.error_permission_lost
+    SyncErrorCode.STORAGE_UNREACHABLE -> R.string.error_storage_unreachable
     SyncErrorCode.AUTH_FAILED -> R.string.error_auth_failed
     SyncErrorCode.HOST_KEY_MISMATCH -> R.string.error_host_key_mismatch
     SyncErrorCode.HOST_UNREACHABLE -> R.string.error_host_unreachable

@@ -30,8 +30,11 @@ object SyncPreconditions {
         freeBytes < MIN_FREE_BYTES ->
             SyncError(SyncErrorCode.LOW_STORAGE, "$freeBytes bytes free")
 
-        !hasStoragePermission || !storageRootExists ->
+        !hasStoragePermission ->
             SyncError(SyncErrorCode.PERMISSION_LOST)
+
+        !storageRootExists ->
+            SyncError(SyncErrorCode.STORAGE_UNREACHABLE)
 
         !hasNetwork ->
             SyncError(SyncErrorCode.NO_NETWORK)

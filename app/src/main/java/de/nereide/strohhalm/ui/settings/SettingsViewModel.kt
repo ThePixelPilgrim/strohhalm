@@ -7,8 +7,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import de.nereide.strohhalm.data.SettingsRepository
 import de.nereide.strohhalm.data.SyncInterval
 import de.nereide.strohhalm.domain.ProbeReport
+import de.nereide.strohhalm.domain.RepoRepository
 import de.nereide.strohhalm.domain.SshKeyStore
 import de.nereide.strohhalm.domain.StorageProbe
+import de.nereide.strohhalm.domain.StrandedRepos
 import de.nereide.strohhalm.ui.common.PickedFolder
 import de.nereide.strohhalm.ui.common.appContainer
 import de.nereide.strohhalm.work.ScheduleHealth
@@ -22,8 +24,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.security.SecureRandom
 import java.time.Instant
+
+/**
+ * Asked after a new backup folder is chosen while [count] repositories still
+ * point at [oldFolder], which no longer exists.
+ */
+data class RelocationOffer(val newRoot: File, val oldFolder: String, val ids: Set<Long>) {
+    val count: Int get() = ids.size
+}
 
 data class SettingsUiState(
     val storageRoot: String? = null,
@@ -40,6 +51,7 @@ class SettingsViewModel(
     private val settings: SettingsRepository,
     private val keyStore: SshKeyStore,
     private val health: ScheduleHealthSource,
+    private val repos: RepoRepository,
 ) : ViewModel() {
 
     /** Null until the first reading arrives; the screen shows nothing rather than a wrong verdict. */
@@ -58,6 +70,9 @@ class SettingsViewModel(
 
     private val _publicKey = MutableStateFlow<String?>(null)
     val publicKey: StateFlow<String?> = _publicKey.asStateFlow()
+
+    private val _relocation = MutableStateFlow<RelocationOffer?>(null)
+    val relocation: StateFlow<RelocationOffer?> = _relocation.asStateFlow()
 
     private val _probe = MutableStateFlow<ProbeReport?>(null)
     val probe: StateFlow<ProbeReport?> = _probe.asStateFlow()
@@ -84,8 +99,34 @@ class SettingsViewModel(
             report.onSuccess {
                 settings.setStorageRoot(picked.dir)
                 _probe.value = it
+                offerRelocation(picked.dir)
             }
         }
+    }
+
+    /**
+     * Only repositories whose old folder is gone are offered. One whose folder
+     * still exists keeps its mirror where it is; moving real data is a separate
+     * feature, and silently re-pointing the row would orphan it.
+     */
+    private suspend fun offerRelocation(newRoot: File) {
+        val stranded = withContext(Dispatchers.IO) { StrandedRepos.of(repos.all(), newRoot) }
+        if (stranded.isEmpty()) return
+        _relocation.value = RelocationOffer(
+            newRoot = newRoot,
+            oldFolder = File(stranded.first().localPath).parent.orEmpty(),
+            ids = stranded.map { it.id }.toSet(),
+        )
+    }
+
+    fun confirmRelocation() {
+        val offer = _relocation.value ?: return
+        _relocation.value = null
+        viewModelScope.launch { repos.relocate(offer.newRoot, offer.ids) }
+    }
+
+    fun dismissRelocation() {
+        _relocation.value = null
     }
 
     fun setNotifyOnFailure(enabled: Boolean) {
@@ -110,6 +151,7 @@ class SettingsViewModel(
                     settings = this.appContainer().settingsRepository,
                     keyStore = this.appContainer().sshKeyStore,
                     health = this.appContainer().scheduleHealth,
+                    repos = this.appContainer().repoRepository,
                 )
             }
         }

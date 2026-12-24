@@ -122,6 +122,13 @@
     <string name="error_no_network">No network connection — the mirrors are out of date.</string>
     <string name="error_low_storage">Not enough free space to sync. Free up space and try again.</string>
     <string name="error_permission_lost">Storage access was revoked. Grant it again to resume backups.</string>
+    <string name="settings_relocate_title">Use the new folder for existing repositories?</string>
+    <plurals name="settings_relocate_body">
+        <item quantity="one">%1$d repository still points at %2$s, which no longer exists. Use the new folder for it instead? Nothing is moved; the next sync mirrors it afresh.</item>
+        <item quantity="other">%1$d repositories still point at %2$s, which no longer exists. Use the new folder for them instead? Nothing is moved; the next sync mirrors them afresh.</item>
+    </plurals>
+    <string name="settings_relocate_confirm">Use new folder</string>
+    <string name="error_storage_unreachable">The backup folder cannot be reached. Reinsert the card, or choose another folder in Settings.</string>
     <string name="error_auth_failed">The server rejected this key — did you add the public key from Settings?</string>
     <string name="error_host_key_mismatch">The server presented a different host key. This may mean the server was rebuilt, or that the connection is being intercepted. Syncing is stopped until you confirm.</string>
     <string name="error_host_unreachable">Could not reach the server.</string>

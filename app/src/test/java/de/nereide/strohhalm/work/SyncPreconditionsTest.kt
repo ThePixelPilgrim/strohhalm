@@ -51,9 +51,9 @@ class SyncPreconditionsTest {
     }
 
     @Test
-    fun `a missing storage root is reported as a permission problem`() {
+    fun `a missing storage root is reported as unreachable storage, not as a permission problem`() {
         val error = SyncPreconditions.check(plenty, storageRootExists = false, hasStoragePermission = true, hasNetwork = true)
-        assertEquals(SyncErrorCode.PERMISSION_LOST, error?.code)
+        assertEquals(SyncErrorCode.STORAGE_UNREACHABLE, error?.code)
     }
 
     @Test

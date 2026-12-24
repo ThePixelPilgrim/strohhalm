@@ -2,6 +2,7 @@ package de.nereide.strohhalm.domain
 
 import de.nereide.strohhalm.data.Repo
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 
 /** Repository CRUD plus the bookkeeping each sync attempt writes back. */
 interface RepoRepository {
@@ -39,6 +40,17 @@ interface RepoRepository {
      * sync-status field survive: the content is the same repository.
      */
     suspend fun updateRemoteUrl(id: Long, newUrl: String)
+
+    /**
+     * Points the repositories in [ids] at [newRoot], keeping each folder name.
+     * Nothing on disk is moved or deleted: the next sync mirrors afresh into
+     * the new folder, or continues from a mirror the user copied there. Meant
+     * for the rows [StrandedRepos] finds, whose old folder no longer exists.
+     *
+     * A row that changes folder loses its recorded failure, which described a
+     * folder it no longer uses. Rows already under [newRoot] are untouched.
+     */
+    suspend fun relocate(newRoot: File, ids: Set<Long>)
 
     /** Rewrites any row still marked SYNCING, after a process died mid-sync. */
     suspend fun resetStaleSyncing(error: SyncError)

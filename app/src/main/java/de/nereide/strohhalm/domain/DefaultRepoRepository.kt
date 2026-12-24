@@ -92,6 +92,29 @@ class DefaultRepoRepository(
         dao.update(repo.copy(remoteUrl = trimmed, hostKeyFingerprint = null))
     }
 
+    override suspend fun relocate(newRoot: File, ids: Set<Long>) {
+        dao.all().filter { it.id in ids }.forEach { repo ->
+            val current = File(repo.localPath)
+            val target = File(newRoot, current.name)
+            if (target.path == current.path) return@forEach
+            dao.update(
+                repo.copy(
+                    localPath = target.path,
+                    // A running sync writes its own outcome; everything else
+                    // starts over, because nothing is known about the new place.
+                    lastStatus = if (repo.lastStatus == SyncStatus.SYNCING) {
+                        SyncStatus.SYNCING
+                    } else {
+                        SyncStatus.NEVER
+                    },
+                    lastErrorCode = null,
+                    lastErrorDetail = null,
+                    lastErrorDiagnostic = null,
+                )
+            )
+        }
+    }
+
     override suspend fun resetStaleSyncing(error: SyncError) {
         dao.all()
             .filter { it.lastStatus == SyncStatus.SYNCING }

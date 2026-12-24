@@ -49,10 +49,12 @@ class SyncWorker(
         return when (val outcome = cycle.run()) {
             is ScheduledSync.Outcome.Blocked -> {
                 if (notifyEnabled) notifier.notifyFailure(outcome.error, repoName = null)
-                // A lost permission will not come back on its own; the network
-                // and free space might, so those get WorkManager's backoff retry
-                // before the next scheduled slot.
-                if (outcome.error.code == SyncErrorCode.PERMISSION_LOST) {
+                // A lost permission or a missing backup folder will not come
+                // back on its own; the network and free space might, so those
+                // get WorkManager's backoff retry before the next scheduled slot.
+                if (outcome.error.code == SyncErrorCode.PERMISSION_LOST ||
+                    outcome.error.code == SyncErrorCode.STORAGE_UNREACHABLE
+                ) {
                     Result.failure()
                 } else {
                     Result.retry()

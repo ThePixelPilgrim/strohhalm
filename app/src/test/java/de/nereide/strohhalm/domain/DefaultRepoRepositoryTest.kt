@@ -198,4 +198,34 @@ class DefaultRepoRepositoryTest {
         assertEquals("INTERRUPTED", dao.byId(stuck)!!.lastErrorCode)
         assertEquals("a healthy row must be untouched", SyncStatus.OK, dao.byId(fine)!!.lastStatus)
     }
+
+    @Test
+    fun `relocating points the chosen repositories at the new folder`() = runTest {
+        val first = repository.add("Notes", "ssh://git@host/srv/notes.git", "SHA256:aaa")
+        val second = repository.add("Other", "ssh://b.host/other/notes.git", "SHA256:bbb")
+        repository.markFailure(first, SyncError(SyncErrorCode.STORAGE_UNREACHABLE, "card gone"))
+
+        val internal = File("/storage/emulated/0/Documents/GitBackup")
+        val third = repository.add("Kept", "ssh://c.host/kept.git", "SHA256:ccc")
+        repository.relocate(internal, setOf(first, second))
+
+        assertEquals(File(internal, "notes.git").path, dao.byId(first)!!.localPath)
+        assertEquals(File(internal, "notes-2.git").path, dao.byId(second)!!.localPath)
+        assertEquals(File(root, "kept.git").path, dao.byId(third)!!.localPath)
+        // The failure described the old folder; keeping it would accuse the new one.
+        assertNull(dao.byId(first)!!.lastErrorCode)
+        assertNull(dao.byId(first)!!.lastErrorDetail)
+        assertEquals(SyncStatus.NEVER, dao.byId(first)!!.lastStatus)
+    }
+
+    @Test
+    fun `relocating to the folder a repository is already in changes nothing`() = runTest {
+        val id = repository.add("Notes", "ssh://git@host/srv/notes.git", "SHA256:aaa")
+        repository.markFailure(id, SyncError(SyncErrorCode.NO_NETWORK))
+        val before = dao.byId(id)!!
+
+        repository.relocate(root, setOf(id))
+
+        assertEquals(before, dao.byId(id)!!)
+    }
 }

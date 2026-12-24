@@ -200,7 +200,7 @@ class RepoDetailViewModel(
                         if (!repository.exists()) {
                             throw ArchiveRefused(
                                 SyncError(
-                                    SyncErrorCode.PERMISSION_LOST,
+                                    SyncErrorCode.STORAGE_UNREACHABLE,
                                     "no mirror at ${gitDir.path} — " +
                                         "the folder is gone or no longer readable",
                                 )

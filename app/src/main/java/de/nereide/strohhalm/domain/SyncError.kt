@@ -13,6 +13,14 @@ enum class SyncErrorCode {
     NO_NETWORK,
     LOW_STORAGE,
     PERMISSION_LOST,
+    /**
+     * The backup folder cannot be reached although access is granted: a card
+     * that was removed, a folder that was deleted. Kept apart from
+     * [PERMISSION_LOST] because the remedies differ, and telling the user to
+     * grant a permission they already hold sends them looking for a switch
+     * that is already on.
+     */
+    STORAGE_UNREACHABLE,
     AUTH_FAILED,
     HOST_KEY_MISMATCH,
     HOST_UNREACHABLE,

@@ -45,6 +45,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -66,6 +67,7 @@ fun SettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val publicKey by viewModel.publicKey.collectAsStateWithLifecycle()
     val probe by viewModel.probe.collectAsStateWithLifecycle()
+    val relocation by viewModel.relocation.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val pickFolder = rememberStorageRootPicker { picked -> viewModel.setStorageRoot(picked) }
     var confirmRegenerate by remember { mutableStateOf(false) }
@@ -275,6 +277,33 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { pickInterval = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    relocation?.let { offer ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissRelocation,
+            title = { Text(stringResource(R.string.settings_relocate_title)) },
+            text = {
+                Text(
+                    pluralStringResource(
+                        R.plurals.settings_relocate_body,
+                        offer.count,
+                        offer.count,
+                        offer.oldFolder,
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmRelocation) {
+                    Text(stringResource(R.string.settings_relocate_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissRelocation) {
                     Text(stringResource(R.string.cancel))
                 }
             }
