@@ -12,7 +12,7 @@ import androidx.core.content.ContextCompat
 import de.nereide.strohhalm.R
 import de.nereide.strohhalm.StrohhalmApp
 import de.nereide.strohhalm.domain.ForegroundHold
-import de.nereide.strohhalm.domain.SyncProgress
+import de.nereide.strohhalm.domain.SyncRunProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,14 +69,16 @@ class SyncForegroundService : Service(), ForegroundSession.Display {
         return START_NOT_STICKY
     }
 
-    override fun show(progress: SyncProgress) {
-        val text = if (progress.total > 0) {
-            getString(R.string.progress_of, progress.task, progress.completed, progress.total)
-        } else {
-            getString(R.string.progress_indeterminate, progress.task)
+    override fun show(progress: SyncRunProgress) {
+        val summary = RunSummary.of(progress)
+        val text = listOfNotNull(
+            getString(R.string.run_count, summary.finished, summary.total),
+            summary.downloading?.let { getString(R.string.notification_lane_downloading, it) },
+            summary.indexing?.let { getString(R.string.notification_lane_indexing, it) },
+        ).joinToString(" · ")
+        NotificationManagerCompat.from(this).runCatching {
+            notify(NotificationIds.PROGRESS, notifier.progress(text, summary.fraction))
         }
-        NotificationManagerCompat.from(this)
-            .runCatching { notify(NotificationIds.PROGRESS, notifier.progress(text)) }
     }
 
     override fun finish() {

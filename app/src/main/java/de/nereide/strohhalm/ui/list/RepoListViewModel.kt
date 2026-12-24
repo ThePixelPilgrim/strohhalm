@@ -6,7 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import de.nereide.strohhalm.data.Repo
 import de.nereide.strohhalm.domain.RepoRepository
-import de.nereide.strohhalm.domain.SyncProgress
+import de.nereide.strohhalm.domain.SyncRunProgress
 import de.nereide.strohhalm.domain.SyncRunner
 import de.nereide.strohhalm.ui.common.appContainer
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,7 +34,7 @@ class RepoListViewModel(
      * the screen, so leaving the list must not stop it or lose its progress.
      */
     val syncing: StateFlow<Boolean> = syncRunner.running
-    val progress: StateFlow<SyncProgress?> = syncRunner.progress
+    val progress: StateFlow<SyncRunProgress?> = syncRunner.progress
 
     fun syncAll() {
         viewModelScope.launch { syncRunner.launchSyncAll() }

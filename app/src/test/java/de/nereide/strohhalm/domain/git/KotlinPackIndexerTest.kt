@@ -72,6 +72,65 @@ class KotlinPackIndexerTest {
     }
 
     @Test
+    fun `receiving leaves only a temporary pack, and indexing it gives the same files as before`() {
+        val bytes = sha1PackBytes(fileCount = 8)
+        val whole = temp.newFolder("whole")
+        val split = temp.newFolder("split")
+
+        val expected = KotlinPackIndexer()
+            .consume(ByteArrayInputStream(bytes), ObjectHash.SHA1, whole, null)
+
+        val indexer = KotlinPackIndexer()
+        val received = indexer.receive(ByteArrayInputStream(bytes), ObjectHash.SHA1, split, null)
+        val waiting = File(split, "pack").listFiles()!!.map { it.name }
+        assertEquals("only the temporary pack exists between the stages", 1, waiting.size)
+        assertTrue(waiting.single().startsWith("incoming-"))
+        assertEquals(bytes.size.toLong(), received.bytes)
+
+        val result = indexer.index(received, ObjectHash.SHA1, split, null)
+
+        assertEquals(expected, result)
+        for (extension in listOf("pack", "idx")) {
+            assertTrue(
+                "$extension differs",
+                File(whole, "pack/${expected.packName}.$extension").readBytes()
+                    .contentEquals(File(split, "pack/${result.packName}.$extension").readBytes()),
+            )
+        }
+        assertEquals(2, File(split, "pack").listFiles()!!.size)
+    }
+
+    @Test
+    fun `a failed receive leaves no temporary pack`() {
+        val objects = temp.newFolder("objects")
+        val bytes = sha1PackBytes(fileCount = 2)
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1] + 1).toByte()
+
+        assertThrows(IOException::class.java) {
+            KotlinPackIndexer().receive(ByteArrayInputStream(bytes), ObjectHash.SHA1, objects, null)
+        }
+
+        assertEquals(0, File(objects, "pack").listFiles()!!.size)
+    }
+
+    @Test
+    fun `a failed indexing leaves no temporary pack`() {
+        val objects = temp.newFolder("objects")
+        val indexer = KotlinPackIndexer()
+        val received = indexer.receive(
+            ByteArrayInputStream(sha1PackBytes(fileCount = 2)), ObjectHash.SHA1, objects, null,
+        )
+        // Damage the body after its checksum was verified on the way in.
+        java.io.RandomAccessFile(received.file, "rw").use { it.seek(14); it.write(ByteArray(40) { 0x7f }) }
+
+        assertThrows(Exception::class.java) {
+            indexer.index(received, ObjectHash.SHA1, objects, null)
+        }
+
+        assertEquals(0, File(objects, "pack").listFiles()!!.size)
+    }
+
+    @Test
     fun `deltas are resolved, so every object in the pack is indexed`() {
         val objects = temp.newFolder("objects")
         // Repeated similar content is what makes JGit emit deltas at all.

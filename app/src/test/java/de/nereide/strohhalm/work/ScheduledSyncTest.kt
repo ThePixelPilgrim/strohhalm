@@ -3,6 +3,7 @@ package de.nereide.strohhalm.work
 import de.nereide.strohhalm.domain.DefaultRepoRepository
 import de.nereide.strohhalm.domain.FakeRepoDao
 import de.nereide.strohhalm.domain.GitMirror
+import de.nereide.strohhalm.domain.WholeSyncMirror
 import de.nereide.strohhalm.domain.MirrorOutcome
 import de.nereide.strohhalm.domain.MirrorProgress
 import de.nereide.strohhalm.domain.SyncError
@@ -40,7 +41,7 @@ class ScheduledSyncTest {
     private val syncCalls = AtomicInteger(0)
 
     /** Fails every remote whose URL contains "broken", succeeds otherwise. */
-    private val mirror = object : GitMirror {
+    private val mirror = object : WholeSyncMirror() {
         override suspend fun sync(
             remoteUrl: String,
             destination: File,
@@ -139,7 +140,14 @@ class ScheduledSyncTest {
     @Test
     fun `a sync already in flight is left alone`() = runBlocking {
         val gate = CompletableDeferred<Unit>()
-        val slowMirror = object : GitMirror by mirror {
+        val slowMirror = object : WholeSyncMirror() {
+            override suspend fun probeHostKey(remoteUrl: String) =
+                Result.failure<String>(UnsupportedOperationException())
+
+            override fun refNames(destination: File): List<String> = emptyList()
+
+            override fun sizeBytes(destination: File): Long = 0
+
             override suspend fun sync(
                 remoteUrl: String,
                 destination: File,

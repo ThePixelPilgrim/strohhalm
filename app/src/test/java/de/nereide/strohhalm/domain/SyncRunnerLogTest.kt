@@ -32,7 +32,7 @@ class SyncRunnerLogTest {
     )
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    private fun mirrorReturning(outcome: MirrorOutcome) = object : GitMirror {
+    private fun mirrorReturning(outcome: MirrorOutcome) = object : WholeSyncMirror() {
         override suspend fun sync(
             remoteUrl: String,
             destination: File,
@@ -122,7 +122,14 @@ class SyncRunnerLogTest {
     fun `a cancelled sync is logged as cancelled`() = runBlocking {
         val log = RecordingSyncLog()
         val started = CountDownLatch(1)
-        val blocking = object : GitMirror by mirrorReturning(MirrorOutcome.Success(0, 0)) {
+        val blocking = object : WholeSyncMirror() {
+            override suspend fun probeHostKey(remoteUrl: String) =
+                Result.failure<String>(UnsupportedOperationException())
+
+            override fun refNames(destination: File): List<String> = emptyList()
+
+            override fun sizeBytes(destination: File): Long = 0
+
             override suspend fun sync(
                 remoteUrl: String,
                 destination: File,

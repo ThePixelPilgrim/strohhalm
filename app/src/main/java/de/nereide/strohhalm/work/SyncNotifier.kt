@@ -44,10 +44,14 @@ class SyncNotifier(private val context: Context) {
         )
     }
 
-    fun progress(text: String): Notification =
+    /** @param fraction how far the bar stands; null shows no bar rather than a guess. */
+    fun progress(text: String, fraction: Float? = null): Notification =
         NotificationCompat.Builder(context, CHANNEL_SYNC)
             .setContentTitle(context.getString(R.string.notification_progress_title))
             .setContentText(text)
+            .apply {
+                if (fraction != null) setProgress(100, (fraction * 100).toInt(), false)
+            }
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             .setSilent(true)

@@ -43,7 +43,7 @@ import java.util.concurrent.atomic.AtomicReference
 class JGitMirror(
     private val keyPairProvider: suspend () -> KeyPair,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-) : GitMirror {
+) : WholeSyncMirror() {
 
     /** Built once and reused; see [installSessionFactory]. */
     @Volatile

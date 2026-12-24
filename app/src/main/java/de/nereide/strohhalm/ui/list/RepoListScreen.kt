@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.nereide.strohhalm.domain.SyncPhase
 import de.nereide.strohhalm.R
 import de.nereide.strohhalm.data.Repo
 import de.nereide.strohhalm.data.SyncStatus
@@ -95,7 +96,11 @@ fun RepoListScreen(
                 SyncProgressBar(progress, onCancel = viewModel::cancelSync)
                 LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(uiState.repos, key = { it.id }) { repo ->
-                        RepoRow(repo = repo, onClick = { onOpenRepo(repo.id) })
+                        RepoRow(
+                            repo = repo,
+                            phase = progress?.of(repo.id)?.phase,
+                            onClick = { onOpenRepo(repo.id) },
+                        )
                     }
                 }
             }
@@ -104,7 +109,7 @@ fun RepoListScreen(
 }
 
 @Composable
-private fun RepoRow(repo: Repo, onClick: () -> Unit) {
+private fun RepoRow(repo: Repo, phase: SyncPhase?, onClick: () -> Unit) {
     val context = LocalContext.current
     Row(
         modifier = Modifier
@@ -117,7 +122,7 @@ private fun RepoRow(repo: Repo, onClick: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(repo.displayName, style = MaterialTheme.typography.titleMedium)
             Text(
-                text = statusLine(repo),
+                text = statusLine(repo, phase),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (repo.lastStatus == SyncStatus.FAILED) {
                     MaterialTheme.colorScheme.error
@@ -145,7 +150,15 @@ private fun RepoRow(repo: Repo, onClick: () -> Unit) {
 }
 
 @Composable
-private fun statusLine(repo: Repo): String {
+private fun statusLine(repo: Repo, phase: SyncPhase?): String {
+    // The live phase wins over the stored status: with two lanes at work
+    // "Syncing" no longer says which of them this repository is in.
+    when (phase) {
+        SyncPhase.DOWNLOADING -> return stringResource(R.string.status_downloading)
+        SyncPhase.QUEUED -> return stringResource(R.string.status_queued)
+        SyncPhase.INDEXING -> return stringResource(R.string.status_indexing)
+        null -> Unit
+    }
     // No pinned key means syncs skip this row on purpose. Saying so beats
     // "Never synced", which reads like nothing has happened yet.
     if (repo.hostKeyFingerprint == null) {

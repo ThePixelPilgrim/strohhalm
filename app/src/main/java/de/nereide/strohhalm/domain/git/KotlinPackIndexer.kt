@@ -32,17 +32,34 @@ class KotlinPackIndexer : PackIndexer {
         val crc32: Int,
     )
 
-    override fun consume(
+    override fun receive(
         pack: InputStream,
         hash: ObjectHash,
         objectsDir: File,
         progress: MirrorProgress?,
-    ): PackResult {
+    ): ReceivedPack {
         val packDir = File(objectsDir, "pack").apply { mkdirs() }
-        val temporary = File.createTempFile("incoming-", ".pack", packDir)
-
+        val temporary = File.createTempFile(INCOMING_PREFIX, ".pack", packDir)
         try {
             val checksum = writeToDisk(pack, temporary, hash, progress)
+            return ReceivedPack(temporary, checksum, temporary.length())
+        } catch (t: Throwable) {
+            temporary.delete()
+            throw t
+        }
+    }
+
+    override fun index(
+        received: ReceivedPack,
+        hash: ObjectHash,
+        objectsDir: File,
+        progress: MirrorProgress?,
+    ): PackResult {
+        val packDir = File(objectsDir, "pack")
+        val temporary = received.file
+        val checksum = received.checksum
+
+        try {
             val entries = RandomAccessFile(temporary, "r").use { file ->
                 scan(file, hash, progress)
             }
@@ -328,7 +345,7 @@ class KotlinPackIndexer : PackIndexer {
         else -> throw IOException("unresolved object type $type")
     }
 
-    private companion object {
+    companion object {
         const val OBJ_COMMIT = 1
         const val OBJ_TREE = 2
         const val OBJ_BLOB = 3
@@ -341,6 +358,9 @@ class KotlinPackIndexer : PackIndexer {
         const val PROGRESS_EVERY = 256
 
         /** Task label for the download; the running MiB total is appended. */
+        /** Also how a leftover of an interrupted attempt is recognised. */
+        const val INCOMING_PREFIX = "incoming-"
+
         const val RECEIVING = "Receiving the pack"
     }
 }

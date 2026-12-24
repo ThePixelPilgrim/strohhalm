@@ -1,5 +1,6 @@
 package de.nereide.strohhalm.domain.git
 
+import de.nereide.strohhalm.domain.DownloadOutcome
 import de.nereide.strohhalm.domain.MirrorOutcome
 import de.nereide.strohhalm.domain.SyncErrorCode
 import kotlinx.coroutines.runBlocking
@@ -284,5 +285,56 @@ class MirrorEndToEndTest {
         assertEquals("nothing moved, no ref changed", 0, second.refsChanged)
 
         assertTrue(git("fsck", "--strict", cwd = destination).isBlank())
+    }
+
+    /**
+     * The safety rule of the two-stage engine, against a real server: between
+     * the stages the mirror holds a pack nothing points at, and refs appear
+     * only once that pack is indexed. A stop or a crash in between therefore
+     * leaves nothing a reader could mistake for a complete mirror.
+     */
+    @Test
+    fun `refs are written by the index stage, never by the download`(): Unit = runBlocking {
+        val remote = remoteRepository()
+        val destination = File(temp.root, "staged.git")
+        val url = "ssh://test@127.0.0.1:${server.port}${remote.absolutePath}"
+        val fingerprint = ProtocolMirror(keyPairProvider = { clientKey }).probeHostKey(url).getOrThrow()
+        val mirror = ProtocolMirror(keyPairProvider = { clientKey })
+
+        val downloaded = mirror.download(url, destination, fingerprint)
+        assertTrue("download: $downloaded", downloaded is DownloadOutcome.Downloaded)
+        downloaded as DownloadOutcome.Downloaded
+
+        assertTrue("no ref before indexing", mirror.refNames(destination).isEmpty())
+        val waiting = File(destination, "objects/pack").list()!!.toList()
+        assertEquals("only the received pack exists: $waiting", 1, waiting.size)
+        assertTrue(waiting.single().startsWith("incoming-"))
+
+        val indexed = mirror.index(downloaded.pending)
+        assertTrue("index: $indexed", indexed is MirrorOutcome.Success)
+        indexed as MirrorOutcome.Success
+        assertEquals("every ref is new on a first sync", indexed.refCount, indexed.refsChanged)
+        assertTrue(mirror.refNames(destination).isNotEmpty())
+        assertTrue(git("fsck", "--strict", cwd = destination).isBlank())
+    }
+
+    @Test
+    fun `a pack that was downloaded and never indexed is gone after the next download`(): Unit = runBlocking {
+        val remote = remoteRepository()
+        val destination = File(temp.root, "abandoned.git")
+        val url = "ssh://test@127.0.0.1:${server.port}${remote.absolutePath}"
+        val fingerprint = ProtocolMirror(keyPairProvider = { clientKey }).probeHostKey(url).getOrThrow()
+        val mirror = ProtocolMirror(keyPairProvider = { clientKey })
+
+        val abandoned = mirror.download(url, destination, fingerprint) as DownloadOutcome.Downloaded
+        val orphan = File(destination, "objects/pack").listFiles()!!.single()
+
+        val again = mirror.download(url, destination, fingerprint) as DownloadOutcome.Downloaded
+        assertTrue("the orphan of the first attempt is removed", !orphan.exists())
+
+        mirror.discard(again.pending)
+        assertEquals(0, File(destination, "objects/pack").list()!!.size)
+        // The abandoned handle names a file that no longer exists; discarding it is harmless.
+        mirror.discard(abandoned.pending)
     }
 }

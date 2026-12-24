@@ -1,8 +1,10 @@
 package de.nereide.strohhalm.domain.git
 
+import de.nereide.strohhalm.domain.DownloadOutcome
 import de.nereide.strohhalm.domain.GitMirror
 import de.nereide.strohhalm.domain.MirrorOutcome
 import de.nereide.strohhalm.domain.MirrorProgress
+import de.nereide.strohhalm.domain.PendingIndex
 import de.nereide.strohhalm.domain.ProbeRejectedException
 import de.nereide.strohhalm.domain.SyncError
 import de.nereide.strohhalm.domain.SyncErrorCode
@@ -32,16 +34,29 @@ class ProtocolMirror(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : GitMirror {
 
-    override suspend fun sync(
+    /**
+     * What [download] hands to [index]. The refs as they were before are not
+     * carried: [index] reads them when it writes, which is when they count.
+     */
+    private class Pending(
+        override val destination: File,
+        val received: ReceivedPack,
+        val hash: ObjectHash,
+        val refs: List<RemoteRef>,
+    ) : PendingIndex
+
+    override suspend fun download(
         remoteUrl: String,
         destination: File,
         pinnedFingerprint: String?,
         progress: MirrorProgress?,
-    ): MirrorOutcome = withContext(io) {
+    ): DownloadOutcome = withContext(io) {
         // Storage first, before the network and before the keystore. A backup
         // folder on a removable card that is not mounted is the user's problem
         // to fix, and it is cheap to detect — unlike everything downstream of it.
-        unusableDestination(destination)?.let { return@withContext MirrorOutcome.Failure(it) }
+        unusableDestination(destination)?.let {
+            return@withContext DownloadOutcome.Finished(MirrorOutcome.Failure(it))
+        }
 
         val keyPair = keyPairProvider()
         runCatching {
@@ -53,8 +68,62 @@ class ProtocolMirror(
             // runCatching catches everything, including the CancellationException
             // that stopping the sync depends on.
             if (t is CancellationException) throw t
-            MirrorOutcome.Failure(SyncErrors.fromException(t))
+            DownloadOutcome.Finished(MirrorOutcome.Failure(SyncErrors.fromException(t)))
         }
+    }
+
+    override suspend fun index(pending: PendingIndex, progress: MirrorProgress?): MirrorOutcome =
+        withContext(io) {
+            pending as Pending
+            runCatching {
+                // Interruptible for the same reason as the download: the work
+                // is blocking file reads, and it polls the interrupt flag.
+                runInterruptible { indexAndPublish(pending, progress) }
+            }.getOrElse { t ->
+                if (t is CancellationException) throw t
+                MirrorOutcome.Failure(SyncErrors.fromException(t))
+            }
+        }
+
+    /**
+     * Index first, refs second, and never the other way round: refs that name
+     * objects no index knows are a mirror that verifies nothing and restores
+     * nothing. Everything before the last line can fail and leave the old
+     * mirror exactly as it was.
+     */
+    private fun indexAndPublish(pending: Pending, progress: MirrorProgress?): MirrorOutcome {
+        val mirror = MirrorRepository(pending.destination)
+        val result = indexer.index(pending.received, pending.hash, mirror.objectsDir(), progress)
+
+        val before = mirror.localRefs()
+        mirror.writeRefs(pending.refs)
+        // HEAD is excluded: writeRefs does not store it as a ref, so counting
+        // it would make refsChanged exceed refCount on a first sync.
+        val changed = pending.refs.count { it.name != "HEAD" && before[it.name] != it.objectId }
+        return MirrorOutcome.Success(
+            sizeBytes = sizeBytes(pending.destination),
+            refCount = mirror.refNames().size,
+            bytesReceived = result.bytes,
+            refsChanged = changed,
+        )
+    }
+
+    override suspend fun discard(pending: PendingIndex) {
+        withContext(io) { (pending as Pending).received.file.delete() }
+    }
+
+    /**
+     * Removes packs an earlier attempt downloaded and never indexed — the
+     * process died, or the run was stopped before this engine was asked to
+     * discard them. Safe only because one run exists at a time and a
+     * repository is attempted once per run: nothing else can own such a file.
+     */
+    private fun removeLeftovers(mirror: MirrorRepository) {
+        File(mirror.objectsDir(), "pack")
+            .listFiles { file ->
+                file.name.startsWith(KotlinPackIndexer.INCOMING_PREFIX) && file.name.endsWith(".pack")
+            }
+            ?.forEach { it.delete() }
     }
 
     /**
@@ -99,7 +168,7 @@ class ProtocolMirror(
         pinnedFingerprint: String?,
         keyPair: KeyPair,
         progress: MirrorProgress?,
-    ): MirrorOutcome {
+    ): DownloadOutcome {
         val mirror = MirrorRepository(destination)
 
         // A clone that failed part-way leaves a directory with no HEAD. Removing
@@ -107,6 +176,7 @@ class ProtocolMirror(
         // without this a single failed attempt wedges the mirror permanently.
         if (destination.exists() && !mirror.exists()) destination.deleteRecursively()
         destination.parentFile?.mkdirs()
+        removeLeftovers(mirror)
 
         UploadPackChannel(
             remote = GitRemote.parse(remoteUrl),
@@ -122,7 +192,9 @@ class ProtocolMirror(
                 // SSHD closes the session without propagating the cause — so
                 // the recorded reason must be preferred over whatever the
                 // library threw, exactly as the JGit engine did.
-                channel.rejection?.let { return MirrorOutcome.Failure(it) }
+                channel.rejection?.let {
+                    return DownloadOutcome.Finished(MirrorOutcome.Failure(it))
+                }
                 throw t
             }
 
@@ -139,7 +211,9 @@ class ProtocolMirror(
                 // the JGit engine's diagnostic probe suffered.
                 val said = channel.stderrText()
                 if (said.isBlank()) throw t
-                return MirrorOutcome.Failure(SyncErrors.fromServerMessage(said, t))
+                return DownloadOutcome.Finished(
+                    MirrorOutcome.Failure(SyncErrors.fromServerMessage(said, t))
+                )
             }
         }
     }
@@ -149,7 +223,7 @@ class ProtocolMirror(
         mirror: MirrorRepository,
         destination: File,
         progress: MirrorProgress?,
-    ): MirrorOutcome {
+    ): DownloadOutcome {
         // Covers the advertisement and ls-refs round trips together: the
         // user-visible unit is "the server is telling us what it has".
         progress?.update("Reading the ref list", 0, 0)
@@ -162,11 +236,10 @@ class ProtocolMirror(
             // An empty remote is a valid mirror with nothing in it. The
             // layout above was still written, so the folder exists and a
             // later first commit upstream syncs into it as a plain fetch.
-            return MirrorOutcome.Success(sizeBytes(destination), 0)
+            return DownloadOutcome.Finished(MirrorOutcome.Success(sizeBytes(destination), 0))
         }
 
-        val before = mirror.localRefs()
-        val haves = before.values.distinct()
+        val haves = mirror.localRefs().values.distinct()
         val wants = refs.map { it.objectId }.distinct()
 
         // Steady state: nothing moved upstream since the last sync. Skip
@@ -176,8 +249,12 @@ class ProtocolMirror(
         // each one another file for git to open.
         val known = haves.toHashSet()
         if (wants.all { it in known }) {
+            // The one case in which the download stage writes refs: every
+            // object they name is already held, so there is nothing to wait for.
             mirror.writeRefs(refs)
-            return MirrorOutcome.Success(sizeBytes(destination), mirror.refNames().size)
+            return DownloadOutcome.Finished(
+                MirrorOutcome.Success(sizeBytes(destination), mirror.refNames().size)
+            )
         }
 
         // Shown until the server's own progress replaces it. For a large
@@ -188,18 +265,8 @@ class ProtocolMirror(
         val pack = protocol.fetch(caps, wants, haves) { line ->
             progress?.update(line, 0, 0)
         }
-        val result = indexer.consume(pack, caps.objectHash, mirror.objectsDir(), progress)
-
-        mirror.writeRefs(refs)
-        // HEAD is excluded: writeRefs does not store it as a ref, so counting
-        // it would make refsChanged exceed refCount on a first sync.
-        val changed = refs.count { it.name != "HEAD" && before[it.name] != it.objectId }
-        return MirrorOutcome.Success(
-            sizeBytes = sizeBytes(destination),
-            refCount = mirror.refNames().size,
-            bytesReceived = result.bytes,
-            refsChanged = changed,
-        )
+        val received = indexer.receive(pack, caps.objectHash, mirror.objectsDir(), progress)
+        return DownloadOutcome.Downloaded(Pending(destination, received, caps.objectHash, refs))
     }
 
     /**

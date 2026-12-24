@@ -1,6 +1,6 @@
 package de.nereide.strohhalm.work
 
-import de.nereide.strohhalm.domain.SyncProgress
+import de.nereide.strohhalm.domain.SyncRunProgress
 
 /**
  * The lifecycle rules of the sync notification, kept free of framework types so
@@ -16,7 +16,7 @@ import de.nereide.strohhalm.domain.SyncProgress
 class ForegroundSession(private val display: Display) {
 
     interface Display {
-        fun show(progress: SyncProgress)
+        fun show(progress: SyncRunProgress)
 
         /** Remove the notification and stop; called at most once. */
         fun finish()
@@ -24,7 +24,7 @@ class ForegroundSession(private val display: Display) {
 
     private var finished = false
 
-    fun onProgress(progress: SyncProgress?) {
+    fun onProgress(progress: SyncRunProgress?) {
         if (finished) return
         if (progress == null) finish() else display.show(progress)
     }
@@ -42,5 +42,35 @@ class ForegroundSession(private val display: Display) {
         if (finished) return
         finished = true
         display.finish()
+    }
+}
+
+/**
+ * What the notification says about a run, before any string resource is
+ * involved — so the choice of what to show is pinned on the JVM.
+ */
+data class RunSummary(
+    val finished: Int,
+    val total: Int,
+    /** The repository in the download lane, if one is. */
+    val downloading: String?,
+    /** The repository in the index lane, if one is. */
+    val indexing: String?,
+    /** How far the bar stands, or null when no lane knows a total. */
+    val fraction: Float?,
+) {
+    companion object {
+        /**
+         * The bar follows the index lane when it knows its total, because that
+         * is the stage with a real count; the download mostly reports none
+         * and is the fallback.
+         */
+        fun of(run: SyncRunProgress): RunSummary = RunSummary(
+            finished = run.finished,
+            total = run.total,
+            downloading = run.downloading?.repoName,
+            indexing = run.indexing?.repoName,
+            fraction = run.indexing?.fraction ?: run.downloading?.fraction,
+        )
     }
 }

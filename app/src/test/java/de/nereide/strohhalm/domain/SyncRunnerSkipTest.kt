@@ -33,7 +33,7 @@ class SyncRunnerSkipTest {
 
     private val syncCalls = AtomicInteger(0)
 
-    private val countingMirror = object : GitMirror {
+    private val countingMirror = object : WholeSyncMirror() {
         override suspend fun sync(
             remoteUrl: String,
             destination: File,

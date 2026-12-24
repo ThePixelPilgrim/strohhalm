@@ -66,6 +66,16 @@
     <string name="notification_failures_title">%1$d backups failed</string>
     <string name="notification_failures_body">Open Strohhalm to see which repositories need attention.</string>
     <string name="progress_of">%1$s — %2$d of %3$d</string>
+    <string name="run_count">%1$d of %2$d done</string>
+    <plurals name="run_queued">
+        <item quantity="one">%1$d more waiting to be indexed</item>
+        <item quantity="other">%1$d more waiting to be indexed</item>
+    </plurals>
+    <string name="status_downloading">Downloading…</string>
+    <string name="status_queued">Downloaded, waiting to be indexed</string>
+    <string name="status_indexing">Indexing…</string>
+    <string name="notification_lane_downloading">downloading %1$s</string>
+    <string name="notification_lane_indexing">indexing %1$s</string>
     <string name="progress_indeterminate">%1$s…</string>
     <string name="status_ok">Last synced %1$s</string>
     <string name="status_failed">Failed</string>

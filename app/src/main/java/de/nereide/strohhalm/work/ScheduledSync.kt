@@ -5,6 +5,7 @@ import de.nereide.strohhalm.data.SyncTrigger
 import de.nereide.strohhalm.domain.RepoRepository
 import de.nereide.strohhalm.domain.SyncError
 import de.nereide.strohhalm.domain.SyncErrorCode
+import de.nereide.strohhalm.domain.SyncLaunch
 import de.nereide.strohhalm.domain.SyncRunner
 import kotlinx.coroutines.flow.first
 
@@ -48,10 +49,16 @@ class ScheduledSync(
 
     suspend fun run(): Outcome {
         preconditions()?.let { return Outcome.Blocked(it) }
-        if (runner.running.value) return Outcome.AlreadyRunning
-
         val startedAt = clock()
-        if (!runner.launchSyncAll(SyncTrigger.SCHEDULED)) return Outcome.NothingToSync
+        // Asked, not checked first: whether a run may start is the runner's
+        // decision alone, and its answer says which of the two quiet endings
+        // this is.
+        when (runner.launchAll(SyncTrigger.SCHEDULED)) {
+            SyncLaunch.BUSY -> return Outcome.AlreadyRunning
+            SyncLaunch.NOTHING_TO_SYNC -> return Outcome.NothingToSync
+            SyncLaunch.STARTED -> Unit
+        }
+
         runner.running.first { !it }
 
         // Only failures stamped during this run: a repository skipped this

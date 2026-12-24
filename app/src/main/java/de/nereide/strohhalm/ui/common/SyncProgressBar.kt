@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.nereide.strohhalm.R
@@ -23,38 +24,28 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import de.nereide.strohhalm.domain.SyncProgress
+import de.nereide.strohhalm.domain.SyncRunProgress
 import kotlinx.coroutines.delay
 
 /**
- * Shows what the mirror engine is actually doing.
+ * The run in flight: how far it is, and one block per lane that is working.
  *
- * Mirroring a large repository legitimately runs for many minutes — a 500 MB
- * repo is minutes of transfer before a single object is indexed. Without a task
- * name and a count, a working sync and a deadlocked one look identical, and the
- * only rational response to either is to force-quit the app.
+ * Two repositories can be at work at once — one downloading, one being
+ * indexed — so each gets its own name, clock and bar. Repositories whose pack
+ * has arrived and waits for the index lane are only counted: they have nothing
+ * to show but the wait.
  *
- * JGit reports object counts rather than bytes, and some phases report no total
- * at all, so the bar falls back to indeterminate rather than inventing a number.
+ * The engine reports object counts rather than bytes, and some phases report
+ * no total at all, so a bar falls back to indeterminate rather than inventing
+ * a number.
  */
 @Composable
 fun SyncProgressBar(
-    progress: SyncProgress?,
+    run: SyncRunProgress?,
     modifier: Modifier = Modifier,
     onCancel: (() -> Unit)? = null,
 ) {
-    if (progress == null) return
-
-    // Ticks once a second purely so the elapsed time advances. A label that
-    // never changes is indistinguishable from a frozen app, which is exactly
-    // the confusion this whole component exists to prevent.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(progress.startedAt) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    val elapsed = if (progress.startedAt > 0) (now - progress.startedAt) / 1000 else 0L
+    if (run == null) return
 
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
@@ -63,7 +54,7 @@ fun SyncProgressBar(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = progress.repoName + "  ·  " + formatElapsed(elapsed),
+                text = stringResource(R.string.run_count, run.finished, run.total),
                 style = MaterialTheme.typography.labelMedium
             )
             // Without this the only way out of a stuck sync is to force-quit the
@@ -74,6 +65,37 @@ fun SyncProgressBar(
                 }
             }
         }
+        run.downloading?.let { Lane(it) }
+        run.indexing?.let { Lane(it) }
+        if (run.queued > 0) {
+            Text(
+                text = pluralStringResource(R.plurals.run_queued, run.queued, run.queued),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Lane(progress: SyncProgress) {
+    // Ticks once a second purely so the elapsed time advances. A label that
+    // never changes is indistinguishable from a frozen app, which is exactly
+    // the confusion this whole component exists to prevent.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(progress.repoId, progress.startedAt) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val elapsed = if (progress.startedAt > 0) (now - progress.startedAt) / 1000 else 0L
+
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Text(
+            text = progress.repoName + "  ·  " + formatElapsed(elapsed),
+            style = MaterialTheme.typography.labelMedium
+        )
         Text(
             text = if (progress.total > 0) {
                 stringResource(

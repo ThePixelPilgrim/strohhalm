@@ -13,7 +13,7 @@ import de.nereide.strohhalm.domain.SshKeyStore
 import de.nereide.strohhalm.domain.SyncError
 import de.nereide.strohhalm.domain.SyncErrorCode
 import de.nereide.strohhalm.domain.SyncErrors
-import de.nereide.strohhalm.domain.SyncProgress
+import de.nereide.strohhalm.domain.SyncRunProgress
 import de.nereide.strohhalm.domain.SyncRunner
 import de.nereide.strohhalm.domain.archive.ArchiveNames
 import de.nereide.strohhalm.domain.archive.ArchiveSpace
@@ -71,7 +71,7 @@ class RepoDetailViewModel(
 
     /** Owned by the runner: the sync outlives this screen. */
     val syncing: StateFlow<Boolean> = syncRunner.running
-    val progress: StateFlow<SyncProgress?> = syncRunner.progress
+    val progress: StateFlow<SyncRunProgress?> = syncRunner.progress
 
     /** A probed fingerprint awaiting the user's confirmation. */
     data class PendingHostKey(

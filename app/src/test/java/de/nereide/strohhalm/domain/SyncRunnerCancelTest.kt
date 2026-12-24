@@ -40,7 +40,7 @@ class SyncRunnerCancelTest {
     private val started = CountDownLatch(1)
 
     /** Blocks until interrupted, as a real transfer against a silent server does. */
-    private val blockingMirror = object : GitMirror {
+    private val blockingMirror = object : WholeSyncMirror() {
         override suspend fun sync(
             remoteUrl: String,
             destination: File,
@@ -64,7 +64,7 @@ class SyncRunnerCancelTest {
     private val syncCalls = AtomicInteger(0)
 
     /** Returns at once, but records that it was reached at all. */
-    private val countingMirror = object : GitMirror {
+    private val countingMirror = object : WholeSyncMirror() {
         override suspend fun sync(
             remoteUrl: String,
             destination: File,
