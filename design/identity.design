@@ -1,0 +1,29 @@
+language 2
+
+component KeyStore
+  for    "the app has one SSH identity, and its private half never leaves the device's internal storage"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/EncryptedSshKeyStore.kt", "app/src/main/java/de/nereide/strohhalm/domain/KeystoreCipher.kt"
+  needs  regenerate_request
+  owns   ssh_identity    on regenerate_request
+  owns   public_key_line derives from ssh_identity
+  promises "the private key is never written to the backup folder"
+  promises "a key exists by the time it is first asked for"
+  unsaid cipher, keystore alias, file name
+
+component KeyDisplay
+  for    "the user can give the forge the key this device signs with"
+  at     "app/src/main/java/de/nereide/strohhalm/ui/detail/KeySetupCard.kt", "app/src/main/java/de/nereide/strohhalm/domain/OpenSshPublicKey.kt"
+  needs  public_key_line
+  decides public_key_shown from public_key_line
+  unsaid layout, clipboard, links to the forge's key settings
+
+component HostTrust
+  for    "a server is trusted only after the user accepted its fingerprint, and a changed key is never accepted silently"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/HostKeyVerifier.kt", "app/src/main/java/de/nereide/strohhalm/ui/detail/VerifyRules.kt", "app/src/main/java/de/nereide/strohhalm/domain/git/UploadPackChannel.kt"
+  needs  host_key, server_message, repo_row, ssh_identity
+  owns   host_key_verdict derives from host_key, repo_row
+  owns   probe_result     derives from host_key, server_message, ssh_identity, repo_row
+  decides fingerprint_asked from probe_result
+  promises "an authentication failure that carries a fingerprint is an offer to pin; a refused repository is a failure and offers nothing"
+  promises "a repository without a pinned host key is not synced"
+  unsaid fingerprint format, probe timeout

@@ -1,0 +1,29 @@
+language 2
+
+component Pipeline
+  for    "downloading the next repository overlaps with indexing the previous one, with one of each at a time"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/SyncRunner.kt", "app/src/main/java/de/nereide/strohhalm/domain/MirrorAccess.kt", "app/src/main/java/de/nereide/strohhalm/domain/ForegroundHold.kt"
+  needs  manual_request, scheduled_request, stop_request, repo_row, pending_index, download_progress, index_progress, download_result, index_result
+  owns   index_queue    derives from pending_index, stop_request
+  owns   attempt_result derives from download_result, index_result, stop_request
+  owns   run_progress   derives from manual_request, scheduled_request, repo_row, download_progress, index_progress, index_queue, attempt_result
+  owns   run_active
+    states idle, running
+    moves idle -> running on manual_request, scheduled_request
+    moves running -> idle on attempt_result, stop_request
+  promises "at most one download and at most one indexing run at any time"
+  promises "a repository is attempted at most once per run and only one run exists at a time, so no two attempts read and write one mirror's refs concurrently"
+  promises "a request that arrives while a run is in flight starts nothing, and the requester is told so; nobody else decides whether a run may start"
+  promises "a failure ends only its own repository"
+  promises "a stop ends both lanes; every repository in a lane or in the queue is recorded as cancelled, and the others are untouched"
+  promises "the run holds the app-wide mirror lock and the foreground hold from before its first download until after its last result, and is reported as ended only after both are released"
+  unsaid coroutine structure, lane count constants, order of repositories
+
+component SyncNotification
+  for    "the user sees a run in the background, can stop it there, and sees it end"
+  at     "app/src/main/java/de/nereide/strohhalm/work/SyncForegroundService.kt", "app/src/main/java/de/nereide/strohhalm/work/ForegroundSession.kt"
+  needs  run_progress
+  decides notification_shown from run_progress
+  promises "nothing is posted after the run has ended"
+  promises "the process is kept in the foreground for as long as a run is in flight"
+  unsaid notification channel, service lifecycle, how the stop action reaches the run

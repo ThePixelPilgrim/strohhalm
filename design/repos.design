@@ -1,0 +1,30 @@
+language 2
+
+component RepoStore
+  for    "the registered repositories and their last status outlive the process"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/DefaultRepoRepository.kt", "app/src/main/java/de/nereide/strohhalm/data/Repo.kt", "app/src/main/java/de/nereide/strohhalm/data/RepoDao.kt"
+  needs  repo_entry, backup_folder, host_key_answer, relocation_answer, relocation_offer, attempt_result
+  owns   repo_row    on repo_entry, backup_folder, host_key_answer, relocation_answer, relocation_offer
+  owns   repo_status on attempt_result, relocation_answer
+  promises "a repository's mirror path is absolute, unique, and fixed when the repository is added; it changes only by a confirmed relocation"
+  promises "a changed remote url clears the pinned host key, so the new server is trusted afresh"
+  promises "a row left claiming to sync by a process that died is marked interrupted at the next start"
+  unsaid Room schema, migrations, slug derivation
+
+component SyncLog
+  for    "every attempt leaves one entry, and old entries go without the user's doing"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/DefaultSyncLog.kt", "app/src/main/java/de/nereide/strohhalm/data/SyncEvent.kt"
+  needs  attempt_result
+  owns   sync_event derives from attempt_result
+  promises "entries older than thirty days are removed on each insert"
+  unsaid Room schema
+
+component RepoScreens
+  for    "the user sees every repository, what it is doing and how its last attempt ended"
+  at     "app/src/main/java/de/nereide/strohhalm/ui/list/RepoListScreen.kt", "app/src/main/java/de/nereide/strohhalm/ui/detail/RepoDetailScreen.kt", "app/src/main/java/de/nereide/strohhalm/ui/activity/ActivityScreen.kt", "app/src/main/java/de/nereide/strohhalm/ui/common/SyncErrorText.kt", "app/src/main/java/de/nereide/strohhalm/ui/common/SyncProgressBar.kt"
+  needs  run_progress, repo_row, repo_status, sync_event
+  decides row_phase_shown  from run_progress
+  decides row_result_shown from repo_row, repo_status
+  decides activity_shown   from sync_event
+  promises "an error is rendered from its stored code, and an unreachable folder is never worded as a revoked permission"
+  unsaid layout, strings, filters of the activity screen

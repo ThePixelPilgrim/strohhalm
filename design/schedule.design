@@ -1,0 +1,38 @@
+language 2
+
+component Scheduler
+  for    "the background sync is registered at the interval the user chose, and a change takes effect without a restart"
+  at     "app/src/main/java/de/nereide/strohhalm/work/SyncScheduler.kt", "app/src/main/java/de/nereide/strohhalm/StrohhalmApp.kt"
+  needs  sync_interval
+  owns   work_registration derives from sync_interval
+  promises "the work is registered without constraints, so it always starts and can say why it could not sync"
+  promises "manual cancels the registration"
+  unsaid work name, update policy
+
+component ScheduledCycle
+  for    "a background sync runs when the device can sync, and says why when it cannot"
+  at     "app/src/main/java/de/nereide/strohhalm/work/ScheduledSync.kt", "app/src/main/java/de/nereide/strohhalm/work/SyncWorker.kt", "app/src/main/java/de/nereide/strohhalm/work/SyncPreconditions.kt"
+  needs  work_trigger, free_space, storage_grant, network_state, backup_folder, volume_mounts, run_active, repo_status
+  owns   device_verdict    derives from free_space, storage_grant, network_state, backup_folder, volume_mounts
+  owns   scheduled_request derives from work_trigger, device_verdict
+  owns   cycle_report      derives from device_verdict, repo_status, run_active
+  promises "storage is judged before the network, so the user is told the problem they can act on"
+  promises "a cycle whose request starts nothing because a run is in flight reports nothing and leaves the work to that run"
+  promises "only failures of this cycle are reported, and a cancellation is not a failure"
+  unsaid retry and backoff, thresholds
+
+component FailureNotifier
+  for    "a user who is not looking at the app learns that a background sync failed"
+  at     "app/src/main/java/de/nereide/strohhalm/work/SyncNotifier.kt"
+  needs  cycle_report, notify_on_failure
+  decides failure_notified from cycle_report, notify_on_failure
+  unsaid channels, wording, when an old failure notification is cleared
+
+component BackgroundHealth
+  for    "the user can find out why the background sync is not running, and grant what it needs"
+  at     "app/src/main/java/de/nereide/strohhalm/work/ScheduleHealth.kt", "app/src/main/java/de/nereide/strohhalm/work/AndroidScheduleHealthSource.kt", "app/src/main/java/de/nereide/strohhalm/work/BatteryOptimisation.kt"
+  needs  sync_interval, work_state, battery_exemption
+  owns   schedule_health derives from sync_interval, work_state, battery_exemption
+  decides schedule_verdict_shown from schedule_health
+  promises "the verdict names causes in the order the user can act on them"
+  unsaid overdue grace, how the exemption is requested

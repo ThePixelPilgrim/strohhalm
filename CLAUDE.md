@@ -16,6 +16,7 @@ Kotlin · Jetpack Compose + Material 3 · Room · DataStore · WorkManager · JG
 | write a Gradle file, ViewModel, DAO, or Compose screen | the matching file in `~/Projects/stromschnelle` | Sibling app, same author, same conventions. Copy its shape rather than inventing one. |
 | touch SSH, keys, or host-key logic | §"Key handling" and §"Host key trust" in the spec | Security-critical, and the reasoning is not obvious from the code. |
 | add a dependency | `gradle/libs.versions.toml` | Version catalog only. Never inline a coordinate in `app/build.gradle.kts`. |
+| move a responsibility between classes, or add a component | `design/*.design` | The model of who owns which fact and who decides what the user sees. Change it with the code and keep `sdlint check design --deny-warnings --source .` clean (binary: `~/Projects/bauaufsicht/target/release/sdlint`; `sdlint explain TOPIC` explains a word or a finding). |
 
 ---
 
@@ -179,6 +180,28 @@ Released so far: `v0.1.0` (pipeline test), `v0.1.1` (onboarding, key generation,
 through `v0.1.9` (mirror engine, SSH transport, host-key pinning, live progress, foreground
 service, cancellable syncs), and `v0.2.0` (the hash-agnostic mirror engine).
 
+**Downloading and indexing overlap as of `v0.8.0`.** `SyncRunner` runs two lanes
+joined by a queue: while one repository's pack is being indexed, the next one
+downloads — never more than one of each. `GitMirror` is split into `download`
+(closes the SSH connection when it returns), `index` (resolves the pack, then writes
+the refs) and `discard`; `PackIndexer` into `receive` and `index`. Refs are written
+only after indexing, so a stop or a crash between the stages leaves the old mirror
+valid and an orphaned `incoming-*.pack` that the next download removes.
+`SyncRunner.progress` is a `SyncRunProgress` (total, finished, every active
+repository with its phase). Spec:
+`docs/superpowers/specs/2026-12-24-download-index-pipeline-design.md`.
+
+**A design model of the whole app exists as of `v0.8.0`**, in `design/`, checked by
+`sdlint` from `~/Projects/bauaufsicht`. It found the faults the pipeline spec's first
+draft had (two writers of a mirror's refs, a request decided twice) before any code
+was written.
+
+**Changing the backup folder asks about repositories left behind, as of `v0.7.2`.**
+Each row stores its absolute mirror path on purpose — a later "move the mirrors"
+feature moves from it. Settings offers to re-point only rows whose old folder no
+longer exists (`StrandedRepos`); rows whose folder still exists are left alone.
+An unreachable folder is `STORAGE_UNREACHABLE`, never `PERMISSION_LOST`.
+
 **Background-sync health exists as of `v0.7.0`.** After a reboot the periodic job was
 held by App Standby and Doze until the app was opened; the WorkManager wiring itself was
 complete. `BatteryOptimisation` requests the exemption (onboarding step 4, and Settings),
@@ -254,6 +277,14 @@ Do not re-litigate these; they were confirmed on device, not just by unit tests.
      disk-backed (a temp `.pack` read back through two `RandomAccessFile` passes) precisely
      so this cannot blow the heap, and this is the benchmark that proves it.
   4. Cancelling a running sync stops it, including via the notification's Stop action.
+- **The two-lane pipeline of `v0.8.0`.** Unit-tested with a staged fake engine
+  (`SyncPipelineTest`) and against a local SSH server (`MirrorEndToEndTest`: refs
+  appear only after indexing, real `git fsck --strict` accepts the result). Never seen
+  on a device: that a full sync is actually faster, that memory holds while the
+  1.9 GB repository indexes and another downloads, that the notification names both
+  lanes, and that Stop ends both.
+- **The relocation question of `v0.7.2`.** The dialog in Settings has not been seen on
+  a device and has no test of its own; only `StrandedRepos` and `relocate` are tested.
 - **That the sync notification disappears when a sync ends.** It used to survive as an
   orphaned "Preparing…" on some runs (see the gotcha above). The fix is unit-tested in
   `ForegroundSessionTest`; nobody has yet watched a notification clear on a device.

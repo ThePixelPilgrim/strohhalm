@@ -1,0 +1,37 @@
+language 2
+
+component Downloader
+  for    "a repository's new objects arrive on the device while the SSH connection is held no longer than the transfer"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/git/ProtocolMirror.kt", "app/src/main/java/de/nereide/strohhalm/domain/git/UploadPackV2.kt", "app/src/main/java/de/nereide/strohhalm/domain/git/UploadPackChannel.kt", "app/src/main/java/de/nereide/strohhalm/domain/SyncError.kt"
+  needs  repo_row, ssh_identity, host_key_verdict, remote_refs, remote_pack, server_message, mirror_refs, volume_mounts
+  owns   received_pack     derives from repo_row, remote_pack, mirror_refs
+  owns   pending_index     derives from received_pack, remote_refs
+  owns   refs_confirmed    derives from remote_refs, mirror_refs
+  owns   download_result   derives from repo_row, ssh_identity, host_key_verdict, remote_refs, refs_confirmed, server_message, volume_mounts
+  owns   download_progress derives from remote_pack
+  promises "the SSH channel is closed before the download returns"
+  promises "every read from the remote has a deadline"
+  promises "a received pack that will never reach the index stage is discarded by the engine and by nobody above it: one left by an earlier attempt before a new download, and one still queued when the run is stopped"
+  promises "a mirror folder that cannot be reached is reported as unreachable storage before the key is unlocked or the server contacted"
+  promises "library exceptions are mapped to sync errors and never leave the engine"
+  unsaid protocol negotiation, stderr harvest, timeouts, object format
+
+component IndexStage
+  for    "a received pack becomes usable objects"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/git/KotlinPackIndexer.kt", "app/src/main/java/de/nereide/strohhalm/domain/git/PackIndexer.kt", "app/src/main/java/de/nereide/strohhalm/domain/git/PackIndexWriter.kt"
+  needs  pending_index, mirror_refs
+  owns   pack_index     derives from pending_index
+  owns   index_result   derives from pack_index, mirror_refs
+  owns   index_progress derives from pending_index
+  promises "indexing reads the pack from disk and keeps no pack in memory"
+  promises "however an indexing ends, the temporary pack it was given is gone afterwards: moved to its final name, or deleted"
+  unsaid delta resolution, memory bounds, index format
+
+component MirrorRefs
+  for    "the mirror's refs never point at objects that are not indexed"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/git/MirrorRepository.kt", "app/src/main/java/de/nereide/strohhalm/domain/git/ProtocolMirror.kt"
+  needs  refs_confirmed, pending_index, pack_index
+  owns   mirror_refs on refs_confirmed, pending_index, pack_index
+  promises "refs are written for a repository only when its ref list is confirmed against objects already held, or after the pack that brings the missing ones is indexed"
+  promises "nothing is ever written to a remote"
+  unsaid file layout, packed refs, pruning of deleted refs

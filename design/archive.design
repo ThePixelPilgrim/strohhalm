@@ -1,0 +1,25 @@
+language 2
+
+component ShareFlow
+  for    "the user can hand a backup of one repository to another app, and is told what stands in the way"
+  at     "app/src/main/java/de/nereide/strohhalm/ui/detail/ShareState.kt", "app/src/main/java/de/nereide/strohhalm/ui/detail/ShareProgressGate.kt", "app/src/main/java/de/nereide/strohhalm/ArchiveFileProvider.kt", "app/src/main/java/de/nereide/strohhalm/ui/detail/RepoDetailViewModel.kt"
+  needs  share_request, run_active, repo_status, archive
+  owns   share_state derives from share_request, run_active, repo_status
+  decides share_offered from share_state, archive
+  promises "a share requested during a run waits for the run instead of offering a sync that would be refused"
+  promises "a progress report of a stopped packing is dropped"
+  promises "the archive is served under a name without the ref-state suffix"
+  unsaid layout, strings, file provider
+
+component Archiver
+  for    "a backup handed out holds exactly the ref state it is named after"
+  at     "app/src/main/java/de/nereide/strohhalm/domain/archive/MirrorArchiver.kt", "app/src/main/java/de/nereide/strohhalm/domain/archive/ArchiveStore.kt", "app/src/main/java/de/nereide/strohhalm/domain/archive/ArchiveSpace.kt", "app/src/main/java/de/nereide/strohhalm/domain/archive/RefFingerprint.kt", "app/src/main/java/de/nereide/strohhalm/ArchiveMaintenance.kt"
+  needs  share_state, repo_row, mirror_refs, pack_index, cache_allowance, run_active, memory_pressure
+  owns   ref_fingerprint derives from mirror_refs
+  owns   archive         derives from share_state, repo_row, mirror_refs, pack_index, ref_fingerprint, cache_allowance
+                         on run_active, memory_pressure
+  promises "an archive is built only while it holds the app-wide mirror lock, so never during a run"
+  promises "the space an archive needs is reserved before it is built"
+  promises "an archive whose ref fingerprint no longer matches its mirror is deleted when a run ends, and every archive when the system asks for memory"
+  promises "a mirror that is missing or unreadable is refused, never archived as empty"
+  unsaid zip layout, cache location, compression

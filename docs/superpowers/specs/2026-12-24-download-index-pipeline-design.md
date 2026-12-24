@@ -1,7 +1,7 @@
 # Strohhalm — downloading and indexing as a pipeline
 
 **Date:** 2026-12-24
-**Status:** approved, awaiting a plan
+**Status:** implemented in `v0.8.0`; revised after the design check below
 **Builds on:** `2026-07-26-sha256-mirror-engine-design.md` (the engine being
 split) and `2026-07-25-strohhalm-design.md` (runner, foreground service, UI).
 
@@ -43,6 +43,42 @@ shrinks, and with it the time the radio and the wake state are held.
 - **Resuming a downloaded but unindexed pack after the process died.** The next
   sync downloads it again.
 
+## What the design check changed
+
+The design as first written was modelled in the system design language of
+`~/Projects/bauaufsicht` and checked with `sdlint`; the model of the whole app
+now lives in `design/`. The checker found three things in the first draft, and
+writing the model showed a fourth. This document describes the design after
+they were resolved.
+
+- **Two writers of a mirror's refs** (`two-owners`). The download wrote refs
+  when nothing was new, the indexing wrote them after resolving. The rule
+  "refs only after indexing" had no single keeper. Now `MirrorRepository` is
+  the one place refs are written, under one rule: only for a ref list confirmed
+  against objects already held, or after the pack that brings the missing ones
+  is indexed.
+- **The row's status and the log entry were each derived twice** from the two
+  lanes (`twin-facts`). Now one function concludes an attempt, whichever lane
+  it ended in, and both records come from it.
+- **A request was decided twice** (`derive-cycle` between the run flag and the
+  scheduled request). `ScheduledSync` read `running` and then asked the runner,
+  which reads it again. Now only the runner decides, and its answer
+  (`SyncLaunch`) says whether a run started, one was in flight, or there was
+  nothing to sync.
+- **Three places deleted a temporary pack.** Now only the engine removes
+  packs; the runner hands a queued pack back through `GitMirror.discard`.
+
+A mirror depends on its own earlier state — a download reads the refs a later
+indexing rewrites. The model states this as a record changed over time, and
+the runner promises what makes it safe: one run at a time, each repository
+attempted once per run.
+
+Check the model with:
+
+```bash
+~/Projects/bauaufsicht/target/release/sdlint check design --deny-warnings --source .
+```
+
 ## The engine seam
 
 ### `PackIndexer`
@@ -72,9 +108,13 @@ the temporary pack, as `consume` does now.
   - `Finished(MirrorOutcome)` — nothing to index: the mirror was up to date
     (refs rewritten as today), the remote was empty, or the attempt failed.
   - `Downloaded(PendingIndex)` — the received pack, the object hash, the refs to
-    write, the refs as they were before, and the destination.
+    write and the destination. To everything above the engine it is opaque.
+    The refs as they were before are not carried: `index` reads them when it
+    writes, which is when they count.
 - `index(pending, progress): MirrorOutcome` runs `PackIndexer.index`, then
   writes the refs, then computes the same `Success` as today.
+- `discard(pending)` gives up a downloaded pack that will not be indexed.
+- `sync` remains as both stages back to back, for tests and single calls.
 
 **Refs are written only after indexing succeeds.** This ordering is the whole
 safety argument: anything that goes wrong between the stages leaves the old
@@ -88,8 +128,9 @@ The stderr harvest on failure stays inside `download`, where the channel is
 still open. Failures in `index` are local and are mapped through
 `SyncErrors.fromException` as today.
 
-`JGitMirror`, still present and unused, implements `download` by doing its
-whole sync and returning `Finished`; its `index` is unreachable and throws.
+`JGitMirror`, still present and unused, extends `WholeSyncMirror`: its whole
+sync counts as the download stage and returns `Finished`; its `index` is
+unreachable and throws.
 
 ## The pipeline in `SyncRunner`
 
@@ -103,8 +144,8 @@ unbounded channel of `PendingIndex`:
 - **The index lane** takes one pending pack at a time, calls `index`, and
   finishes the repository.
 
-"Finishing" is today's tail of `sync`: `markSuccess` or `markFailure`, and one
-`SyncEvent`.
+"Finishing" is one function, `conclude`, called from both lanes: `markSuccess`
+or `markFailure`, and one `SyncEvent`.
 
 The channel is unbounded because a waiting pack already sits in its mirror's
 pack directory and costs no space beyond what the sync needs anyway.
@@ -130,13 +171,14 @@ run their blocking work under `runInterruptible`, as `sync` does today. Under
 - the repository in the download lane and the one in the index lane are marked
   `CANCELLED` and logged;
 - every repository still waiting in the channel is marked `CANCELLED`, logged,
-  and its temporary pack deleted;
+  and its pack handed back to the engine with `discard`;
 - repositories the download lane had not reached are untouched.
 
 ### Scheduled syncs
 
-`ScheduledSync` calls `launchSyncAll` and waits on `running`; nothing changes
-for it.
+`ScheduledSync` asks the runner with `launchAll` and acts on the `SyncLaunch`
+it gets back; it no longer reads `running` before asking. Once a run has
+started it waits on `running` as before.
 
 ## Progress and display
 

@@ -1,0 +1,32 @@
+language 2
+
+actor user "the person whose repositories are mirrored"
+  owns manual_request
+  owns stop_request
+  owns repo_entry
+  owns host_key_answer
+  owns folder_choice
+  owns relocation_answer
+  owns interval_choice
+  owns notify_choice
+  owns regenerate_request
+  owns share_request
+
+actor forge @system "the git host a repository is mirrored from, reached over SSH"
+  needs public_key_line
+  owns remote_refs
+  owns remote_pack
+  owns host_key
+  owns server_message
+
+actor android @system "the operating system: storage, network, power management and the work scheduler"
+  needs work_registration
+  owns storage_grant
+  owns volume_mounts
+  owns free_space
+  owns cache_allowance
+  owns network_state
+  owns battery_exemption
+  owns memory_pressure
+  owns work_trigger
+  owns work_state

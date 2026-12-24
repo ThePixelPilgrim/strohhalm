@@ -1,0 +1,29 @@
+language 2
+
+component Preferences
+  for    "what the user chose once is still chosen after a restart"
+  at     "app/src/main/java/de/nereide/strohhalm/data/SettingsRepository.kt", "app/src/main/java/de/nereide/strohhalm/domain/StorageRootResolver.kt", "app/src/main/java/de/nereide/strohhalm/domain/StorageProbe.kt", "app/src/main/java/de/nereide/strohhalm/data/SyncInterval.kt"
+  needs  folder_choice, volume_mounts, storage_grant, interval_choice, notify_choice
+  owns   backup_folder     derives from folder_choice, volume_mounts, storage_grant
+  owns   sync_interval     derives from interval_choice
+  owns   notify_on_failure derives from notify_choice
+  promises "a folder is stored only after a probe file was written to its derived path and read back"
+  promises "no interval below fifteen minutes can be stored"
+  unsaid DataStore keys, document id resolution, probe file format
+
+component AppGate
+  for    "a user without storage access or a backup folder is led to set them up before anything else"
+  at     "app/src/main/java/de/nereide/strohhalm/MainActivity.kt", "app/src/main/java/de/nereide/strohhalm/ui/onboarding/OnboardingViewModel.kt"
+  needs  backup_folder, storage_grant
+  decides onboarding_shown from backup_folder, storage_grant
+  unsaid navigation, the order of the setup steps
+
+component SettingsScreens
+  for    "the user sees what is configured, and is asked before repositories follow a new backup folder"
+  at     "app/src/main/java/de/nereide/strohhalm/ui/settings/SettingsViewModel.kt", "app/src/main/java/de/nereide/strohhalm/ui/settings/SettingsScreen.kt", "app/src/main/java/de/nereide/strohhalm/domain/StrandedRepos.kt"
+  needs  backup_folder, sync_interval, notify_on_failure, repo_row, volume_mounts
+  owns   relocation_offer derives from backup_folder, repo_row, volume_mounts
+  decides settings_shown   from backup_folder, sync_interval, notify_on_failure
+  decides relocation_asked from relocation_offer
+  promises "only repositories whose old folder no longer exists are offered; one whose folder still exists is left where it is"
+  unsaid layout, strings

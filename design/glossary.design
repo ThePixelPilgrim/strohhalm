@@ -1,0 +1,118 @@
+language 2
+glossary
+
+# ---------------------------------------------------------------- subjects
+
+subject repo     "one repository the app mirrors"
+subject run      "one sync run over one or more repositories, manual or scheduled"
+subject device   "the phone the app runs on, with its storage, network and power state"
+subject identity "the single SSH identity the app signs with"
+subject schedule "the periodic background sync"
+subject server   "the SSH server a repository is fetched from, as far as trusting it goes"
+subject attempt  "one try to sync one repository within a run"
+subject cycle    "one firing of the scheduled work"
+subject backup   "an archive of one mirror, built to be handed to another app"
+subject setup    "what the user configured: the backup folder, the interval and the notification choice"
+
+# ------------------------------------------------------- what the user says
+
+fact manual_request      about run      "the user's request to sync one repository or all of them now"
+fact stop_request        about run      "the user's request to stop the run in flight, from a screen or from the notification"
+fact repo_entry          about repo     "what the user types about a repository: its remote url and name, a later change of the url, and its deletion"
+fact host_key_answer     about server     "the user's yes or no to a server fingerprint"
+fact folder_choice       about setup   "the folder the user picks for the mirrors"
+fact relocation_answer   about setup   "the user's yes or no to using a new backup folder for repositories whose old folder is gone"
+fact interval_choice     about setup "the sync interval the user picks, or manual"
+fact notify_choice       about setup "whether the user wants to be told about failed background syncs"
+fact regenerate_request  about identity "the user's request to replace the SSH key"
+fact share_request       about backup     "the user's request to share a backup of one repository, and their stop of it"
+
+# ------------------------------------------------------ what the forge says
+
+fact remote_refs         about repo     "the refs the remote advertises"
+fact remote_pack         about repo     "the pack stream the remote sends for a fetch"
+fact host_key            about server     "the host key the server presents"
+fact server_message      about server     "what the server writes to stderr when it refuses"
+
+# ---------------------------------------------------- what the system says
+
+fact storage_grant       about device   "whether the app holds access to all files"
+fact volume_mounts       about device   "which storage volumes are mounted, and where"
+fact free_space          about device   "the free bytes at the backup folder"
+fact cache_allowance     about device   "the internal storage the system can make available for an archive"
+fact network_state       about device   "whether a validated internet connection exists"
+fact battery_exemption   about device   "whether the app is exempt from battery optimisation"
+fact memory_pressure     about device   "the system's request to give memory and cache back"
+fact work_trigger        about cycle "the system starting the periodic work"
+fact work_state          about schedule "what the system reports about the registered work: enqueued or not, and the next run"
+
+# ------------------------------------------------------------- preferences
+
+fact backup_folder       about setup   "the filesystem path new mirrors are created under"
+fact sync_interval       about setup "the stored sync interval, never below fifteen minutes"
+fact notify_on_failure   about setup "the stored choice to post failure notifications"
+
+# ------------------------------------------------------------ repositories
+
+fact repo_row            about repo     "the stored repository: name, remote url, absolute mirror path and pinned host key"
+fact repo_status         about repo     "the row's last status, error, size, ref count and attempt times"
+fact relocation_offer    about setup   "the repositories whose mirror folder no longer exists, with that folder and the new one"
+fact sync_event          about attempt     "one activity-log entry for one attempt, kept for thirty days"
+
+# ---------------------------------------------------------------- identity
+
+fact ssh_identity        about identity "the Ed25519 key pair, its seed encrypted in internal storage"
+fact public_key_line     about identity "the authorized_keys line of the public key"
+
+# -------------------------------------------------------------- host trust
+
+fact host_key_verdict    about server     "whether the presented host key is the pinned one, a different one, or the first seen"
+fact probe_result        about server     "what a probe of the server learned: its fingerprint, and whether it refused authentication or the repository"
+
+# ------------------------------------------------------------------ engine
+
+fact received_pack       about repo     "the temporary pack file a download left in the mirror's pack directory"
+fact pending_index       about repo     "what a finished download hands on: the received pack, the object hash and the refs to write"
+fact refs_confirmed      about repo     "the remote's ref list when the mirror already holds every object it names, so the refs can be written without a pack"
+fact download_result     about repo     "how a download ended without anything to index: up to date, empty remote, or failed"
+fact download_progress   about repo     "the stage and counts of the download in flight"
+fact pack_index          about repo     "the final pack and its index in the mirror"
+fact index_result        about repo     "how an indexing ended: success with sizes and counts, or failure"
+fact index_progress      about repo     "the stage and counts of the indexing in flight"
+fact mirror_refs         about repo     "the refs stored in the mirror"
+
+# ---------------------------------------------------------------- pipeline
+
+fact index_queue         about run      "the downloaded repositories waiting for the index lane, in order"
+fact attempt_result      about attempt     "how one attempt ended, whichever lane ended it: up to date, received, failed or cancelled"
+fact run_progress        about run      "how many repositories the run covers, how many have ended, and each active repository with its phase"
+fact run_active          about run      "whether a run is in flight"
+
+# ---------------------------------------------------------------- schedule
+
+fact work_registration   about schedule "the periodic work registered with the system, without constraints"
+fact device_verdict      about cycle   "why the device cannot sync right now, or that it can"
+fact scheduled_request   about cycle      "the request of a scheduled cycle to sync all repositories"
+fact cycle_report        about cycle      "what a scheduled cycle has to tell: the blocking condition, or the repositories that failed in it"
+fact schedule_health     about schedule "why the background sync is or is not expected to run: manual, not registered, restricted, overdue or healthy"
+
+# ----------------------------------------------------------------- archive
+
+fact ref_fingerprint     about repo     "a digest of a mirror's whole ref list"
+fact share_state         about backup     "where a pending share has got to: waiting for a sync, packing, blocked or ready"
+fact archive             about backup     "a zip of one mirror in internal cache, named after the ref state it holds"
+
+# ---------------------------------------------------------------- outcomes
+
+outcome onboarding_shown     about device   shown_to user "the app opens on the setup steps until access and a backup folder exist"
+outcome settings_shown       about setup   shown_to user "Settings shows the backup folder, the interval and the notification choice"
+outcome relocation_asked     about setup   shown_to user "Settings asks whether repositories left in a vanished folder should use the new one"
+outcome public_key_shown     about identity shown_to user "the public key is shown and can be copied"
+outcome fingerprint_asked    about server     shown_to user "the server's fingerprint is shown for the user to accept, with the key setup help when the server refused the key"
+outcome row_phase_shown      about repo     shown_to user "the repository row shows downloading, waiting to be indexed, or indexing"
+outcome row_result_shown     about repo     shown_to user "the repository is listed with the result of its last attempt"
+outcome activity_shown       about attempt     shown_to user "the activity screen lists the attempt"
+outcome notification_shown   about run      shown_to user "the sync notification summarises the run, and is gone when the run is"
+outcome failure_notified     about cycle      shown_to user "a notification says that a background sync could not run or that repositories failed"
+outcome schedule_verdict_shown about schedule shown_to user "Settings says whether the background sync is expected to run, and offers the battery exemption"
+outcome share_offered        about backup     shown_to user "the share sheet opens with the backup, or the card says what stands in the way"
